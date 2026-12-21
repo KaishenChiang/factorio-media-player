@@ -1,0 +1,95 @@
+# Public product source only. Research pipelines and developer history stay local.
+include README.md README.zh-CN.md LICENSE CHANGELOG.md CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md
+include THIRD_PARTY_NOTICES.md pyproject.toml requirements-dev.txt requirements-lock.txt .gitattributes .gitignore
+include config/runtime.example.json examples/synthetic-demo.json
+include assets/factorio-media-player.ico assets/GPL-3.0.txt
+prune src/factorio_av
+prune tests
+include src/factorio_av/__init__.py
+include src/factorio_av/__main__.py
+include src/factorio_av/audio_options.py
+include src/factorio_av/audio_test_blueprint.py
+include src/factorio_av/block_audio.py
+include src/factorio_av/blueprint.py
+include src/factorio_av/cache_lock.py
+include src/factorio_av/compact_audio.py
+include src/factorio_av/complete_controls.py
+include src/factorio_av/complete_player.py
+include src/factorio_av/converter.py
+include src/factorio_av/converter_audio.py
+include src/factorio_av/converter_dsp.py
+include src/factorio_av/converter_gui.py
+include src/factorio_av/converter_profile.py
+include src/factorio_av/cuda_audio.py
+include src/factorio_av/delta_video.py
+include src/factorio_av/desktop_i18n.py
+include src/factorio_av/desktop_jobs.py
+include src/factorio_av/desktop_progress.py
+include src/factorio_av/desktop_runtime.py
+include src/factorio_av/desktop_worker.py
+include src/factorio_av/joint_audio.py
+include src/factorio_av/launcher.py
+include src/factorio_av/local_paths.py
+include src/factorio_av/media_input.py
+include src/factorio_av/native_player.py
+include src/factorio_av/player.py
+include src/factorio_av/player_wiring.py
+include src/factorio_av/product.py
+include src/factorio_av/profiles/j3_k3_v1.json
+include src/factorio_av/rectangular_player.py
+include src/factorio_av/release_audio.py
+include src/factorio_av/resource_risk.py
+include src/factorio_av/seek_recovery.py
+include src/factorio_av/spectral_audio.py
+include src/factorio_av/stateful_delta_video.py
+include src/factorio_av/streaming_blueprint.py
+include src/factorio_av/video.py
+include src/factorio_av/vocal_priority_target.py
+include src/factorio_av/wire_pruning.py
+include tests/reference/legacy_k3_spectrum.py
+include tests/test_compact_audio.py
+include tests/test_complete_player.py
+include tests/test_converter_gui.py
+include tests/test_converter_release_options.py
+include tests/test_cuda_audio.py
+include tests/test_dependency_notices.py
+include tests/test_desktop_jobs.py
+include tests/test_desktop_progress.py
+include tests/test_desktop_runtime.py
+include tests/test_desktop_worker.py
+include tests/test_encoding.py
+include tests/test_export_circuit_semantics.py
+include tests/test_joint_audio.py
+include tests/test_k3_objective_regression.py
+include tests/test_local_packaging.py
+include tests/test_local_paths.py
+include tests/test_low_color_video.py
+include tests/test_make_demo.py
+include tests/test_player.py
+include tests/test_rectangular_player.py
+include tests/test_release_audio.py
+include tests/test_release_preparation.py
+include tests/test_resource_risk.py
+include tests/test_seek_recovery.py
+include tests/test_stateful_delta_video.py
+include tests/test_vocal_priority_target.py
+include tests/test_wire_pruning.py
+include scripts/build_local.py scripts/desktop_entry.py scripts/factorio-media-player.manifest
+include scripts/check_release.py scripts/prepare_source_release.py scripts/make_demo.py
+include scripts/release_allowlist.json scripts/collect_dependency_notices.py
+include docs/INSTALLATION.md docs/INSTALLATION.zh-CN.md
+include docs/BUILDING.md docs/BUILDING.zh-CN.md
+include docs/USAGE.md docs/USAGE.zh-CN.md
+include docs/TROUBLESHOOTING.md docs/TROUBLESHOOTING.zh-CN.md
+include docs/ARCHITECTURE.md docs/ARCHITECTURE.zh-CN.md
+include docs/RELEASE_CHECKLIST.md docs/RELEASE_CHECKLIST.zh-CN.md docs/THIRD_PARTY.md docs/DEPENDENCIES.md
+include docs/assets/ui-zh.png docs/assets/ui-en.png
+include examples/README.md
+recursive-include .github *.md *.yml *.yaml
+prune work
+prune releases
+prune music
+prune 录音
+prune .venv
+prune .playwright-mcp
+global-exclude __pycache__ *.py[cod] *.wav *.ogg *.mp3 *.mp4 *.mkv *.npy *.npz

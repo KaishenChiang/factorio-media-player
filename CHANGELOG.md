@@ -1,0 +1,50 @@
+# Changelog
+
+## 1.0.0 — 2026-12-21
+
+- Fall back from zero or invalid SoundFile MP4 duration to the FFmpeg stream banner.
+- Pad a decoded video by its final frame when the audio duration grid has one more frame.
+- Use a project-owned gear icon in Windows builds instead of PyInstaller's default feather.
+- Provide a single Windows package with bundled FFmpeg and separate GPL notices.
+- Add English and Simplified Chinese README pages with direct release downloads.
+- Document recommended in-game audio settings for the clearest presentation.
+
+This is the first prepared 1.0.0 release candidate. GitHub publication requires
+the repository remote and release upload step, which are not configured in this
+workspace.
+
+## 0.1.4 — unreleased
+
+- Move the input file action to the left with a clear primary-action treatment.
+- Add matching thin outlines around the Video and Audio option groups.
+- Use a single bilingual font family and reserved bilingual label widths.
+- Keep control positions and font metrics stable when switching languages at
+  default and smaller window sizes.
+
+## 0.1.3 — unreleased
+
+- Add matching Video and Audio section headings.
+- Use explicit system font fallbacks and a consistent typography scale.
+- Add MIT licensing and repository maintenance, test, build and source-review files.
+- Prepare a curated source tree that excludes private experiments, media and caches.
+- Keep publication and final README integration separate from local preparation.
+
+## 0.1.2 — local trial
+
+- Replace filled option tiles with circular radio choices and a flat progress track.
+- Show estimated total conversion time after measured work becomes available.
+- Use a common original-name, resolution, color and quality TXT naming scheme.
+
+## 0.1.1 — local trial
+
+- Adopt the factorio-media-player name.
+- Add Chinese and English UI selection and safe TXT export next to the input.
+- Move environment detection into the background and technical logs into Details.
+
+## 0.1.0 — local trial
+
+- Integrate resolution and color options, two K3 audio fitting qualities and
+  independent CPU/CUDA selection.
+- Add local desktop workers, checkpoint resume and import-risk reporting.
+
+These versions have not been published as GitHub releases.

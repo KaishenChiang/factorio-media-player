@@ -1,0 +1,9 @@
+# Inspected base runtime on Windows / Python 3.12. Optional runtimes are separate.
+cffi==2.1.1
+numpy==2.5.5
+pillow==13.0.0
+pycparser==3.12
+scipy==1.18.1
+soundfile==0.14.0
+threadpoolctl==3.8.0
+typing_extensions==4.16.0

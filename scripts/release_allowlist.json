@@ -1,0 +1,17 @@
+{
+  "description": "Exact reviewed exceptions for the public-source privacy scan. Each exception requires a file, pattern name and reason.",
+  "exceptions": [
+    {
+      "path": "tests/test_desktop_runtime.py",
+      "pattern": "absolute_development_path",
+      "match": "D:/synthetic/root",
+      "reason": "Deliberately fictional path fixture used to verify environment mapping."
+    },
+    {
+      "path": "scripts/release_allowlist.json",
+      "pattern": "absolute_development_path",
+      "match": "D:/synthetic/root",
+      "reason": "The exact fictional path being documented in this reviewed exception file."
+    }
+  ]
+}

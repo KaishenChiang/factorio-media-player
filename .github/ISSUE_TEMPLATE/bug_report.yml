@@ -1,0 +1,47 @@
+name: Bug report / 错误报告
+description: Report a reproducible conversion or interface problem.
+title: "[Bug] "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please remove private paths from logs. Use a synthetic or redistributable input.
+        请勿上传歌曲、游戏音样、私人录音或未脱敏日志。
+  - type: input
+    id: version
+    attributes:
+      label: Application version / 程序版本
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment / 运行环境
+      description: Windows version, CPU, GPU, RAM, game version and DLC if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Selected options / 选择的参数
+      description: Content, duration, resolution, color, fitting quality and acceleration.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps and expected result / 复现步骤与预期结果
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Actual result / 实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized diagnostic excerpt / 脱敏日志片段
+      description: Include the relevant error and stage. Do not paste a full blueprint.

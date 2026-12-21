@@ -1,0 +1,6 @@
+# Local verification and Windows packaging. Runtime dependencies live in pyproject.toml.
+build>=1.2,<2
+setuptools>=77
+wheel>=0.45
+PyInstaller>=6.12,<7
+PyYAML>=6,<7

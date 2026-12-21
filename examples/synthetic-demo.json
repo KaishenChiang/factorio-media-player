@@ -1,0 +1,11 @@
+{
+  "generator": "scripts/make_demo.py",
+  "command": "python scripts/make_demo.py --output outputs/synthetic-demo --seconds 2",
+  "input_content": "Original moving color blocks, grayscale ramp and stereo sine waves",
+  "fps": 30,
+  "resolution": [96, 54],
+  "copyrighted_media_included": false,
+  "game_samples_included": false,
+  "model_weights_included": false,
+  "notes": "Generate locally. Binary media are excluded from the source bundle."
+}

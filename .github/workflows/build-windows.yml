@@ -1,0 +1,60 @@
+name: Prepare Windows artifact
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-folder:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+      PYTHONPATH: src
+      OPENBLAS_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install packaging dependencies
+        shell: cmd
+        run: python -m pip install --upgrade pip && python -m pip install -e . -r requirements-dev.txt
+      - name: Prepare an audited source copy
+        run: python scripts/prepare_source_release.py --include-readme --output work/windows-source
+      - name: Build with no private machine configuration
+        shell: pwsh
+        run: |
+          $source = Get-ChildItem -LiteralPath work/windows-source -Directory | Select-Object -First 1
+          if (-not $source) { throw 'Prepared source directory is missing' }
+          python (Join-Path $source.FullName 'scripts/build_local.py') --output work/windows-package --work-root work/windows-build
+          if ($LASTEXITCODE -ne 0) { throw 'Windows folder build failed' }
+      - name: Verify the frozen application
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path -LiteralPath work/windows-package/factorio-media-player.exe).Path
+          $report = Join-Path (Get-Location) 'work/windows-build/frozen-check.json'
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-check', $report) -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw 'Frozen self-check failed' }
+          if (-not (Test-Path -LiteralPath $report)) { throw 'Frozen self-check report is missing' }
+      - name: Archive and hash the folder artifact
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath work/windows-package/.factorio-media-player-runtime.json) { throw 'Private runtime configuration must not be distributed' }
+          if (Test-Path -LiteralPath work/windows-package/.factouh-runtime.json) { throw 'Legacy private runtime configuration must not be distributed' }
+          Compress-Archive -LiteralPath work/windows-package -DestinationPath work/factorio-media-player-windows.zip
+          $hash = Get-FileHash -LiteralPath work/factorio-media-player-windows.zip -Algorithm SHA256
+          "$($hash.Hash.ToLowerInvariant())  factorio-media-player-windows.zip" | Set-Content -LiteralPath work/factorio-media-player-windows.zip.sha256 -Encoding ascii
+      - name: Upload a review artifact only
+        uses: actions/upload-artifact@v4
+        with:
+          name: factorio-media-player-windows-review
+          path: |
+            work/factorio-media-player-windows.zip
+            work/factorio-media-player-windows.zip.sha256
+            work/windows-build/build_manifest.json
+            work/windows-build/frozen-check.json
+          retention-days: 14
