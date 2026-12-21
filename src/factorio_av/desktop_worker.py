@@ -122,7 +122,7 @@ def main(request_path):
                 game_data()
                 execution = resolve_audio_device(device)
                 emit('device', report=execution, message='拟合设备 ' + execution['backend'].upper())
-            output = Path(request['output_dir']).expanduser().resolve()
+            output = Path(request['output_dir']).expanduser().absolute()
             output.mkdir(parents=True, exist_ok=True)
             work_output = desktop_work_folder(output,request['input_file']) if request.get('export_txt') else output
             work_output.mkdir(parents=True,exist_ok=True)

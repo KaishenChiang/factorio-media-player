@@ -113,7 +113,7 @@ class DesktopWorkerTests(unittest.TestCase):
             self.assertEqual(code,0,events)
             self.assertIn('.factorio-media-player',str(prepare.call_args.args[3]))
             final=events[-1]
-            self.assertEqual(final['folder'],str(root))
+            self.assertTrue(Path(final['folder']).samefile(root))
             exported=Path(final['blueprint'])
             self.assertEqual(exported.name,'test movie_96x54_rgb333_only-video.txt')
             self.assertEqual(exported.read_text(),'0synthetic-blueprint')

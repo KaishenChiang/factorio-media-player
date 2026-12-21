@@ -380,7 +380,7 @@ class ConverterApp:
     def choose(self):
         path=filedialog.askopenfilename(parent=self.root,title=self.t('choose_media'),filetypes=[(self.t('media_types'),'*.mp4 *.mkv *.mov *.avi *.webm *.mp3 *.wav *.flac *.ogg *.m4a *.aac'),(self.t('all_files'),'*.*')])
         if path:
-            self.source.set(path);self.output.set(str(Path(path).resolve().parent));self.info=None
+            self.source.set(path);self.output.set(str(Path(path).parent));self.info=None
             self.render_output();self.launch_job(dict(action='probe',input_file=path))
 
     def check_environment(self):
@@ -393,7 +393,7 @@ class ConverterApp:
     def start(self):
         if self.busy:return
         if not Path(self.source.get()).is_file():messagebox.showinfo(self.t('notice'),self.t('select_file'),parent=self.root);return
-        self.output.set(str(Path(self.source.get()).resolve().parent));self.render_output()
+        self.output.set(str(Path(self.source.get()).parent));self.render_output()
         self.last_blueprint=None;self.last_result=None;self.resource_report=None;self.render_resources()
         self.launch_job(dict(action='convert',input_file=self.source.get(),output_dir=self.output.get(),export_txt=True,
             content=self.content.get(),resolution=self.resolution.get(),color=self.color.get(),audio_quality=self.quality.get(),audio_device=self.device.get()))

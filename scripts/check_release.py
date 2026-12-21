@@ -11,6 +11,7 @@ import argparse
 import ast
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 
@@ -117,6 +118,26 @@ def test_dependencies(path):
     return result
 
 
+def relative_path(path, root):
+    """Return a stable relative path across Windows 8.3 aliases."""
+    path, root = Path(path), Path(root)
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        cursor = path if path.is_dir() else path.parent
+        while True:
+            try:
+                if os.path.samefile(cursor, root):
+                    return Path(os.path.relpath(str(path), str(cursor))).as_posix()
+            except (FileNotFoundError, OSError):
+                pass
+            parent = cursor.parent
+            if parent == cursor:
+                break
+            cursor = parent
+        return Path(os.path.relpath(str(path), str(root))).as_posix()
+
+
 def selected_files(root: Path, *, include_readme=False):
     root = Path(root).resolve()
     modules = runtime_modules(root)
@@ -129,7 +150,7 @@ def selected_files(root: Path, *, include_readme=False):
     for path in candidates:
         if not path.is_file():
             continue
-        relative = path.relative_to(root).as_posix()
+        relative = relative_path(path, root)
         if not is_selected(relative):
             continue
         if relative in ('README.md', 'README.zh-CN.md') and not include_readme:
@@ -140,8 +161,12 @@ def selected_files(root: Path, *, include_readme=False):
             continue
         if relative.startswith('tests/') and path.name.startswith('test_') and test_dependencies(path) - modules:
             continue
-        result.append(path)
-    return sorted(result, key=lambda path: path.relative_to(root).as_posix())
+        # Re-anchor the returned path to the exact root spelling. Windows may
+        # expose the same temporary directory through an 8.3 alias such as
+        # RUNNER~1, which makes Path.relative_to fail even though the files are
+        # in the intended tree.
+        result.append(root / relative_path(path, root))
+    return sorted(result, key=lambda path: relative_path(path, root))
 
 
 def _exceptions(root):
@@ -167,7 +192,7 @@ def audit(root, *, require_complete=True, reject_unselected=False, include_readm
     issues = []
     waived = []
     exceptions = _exceptions(root)
-    names = {path.relative_to(root).as_posix() for path in files}
+    names = {relative_path(path, root) for path in files}
     if require_complete:
         for name in REQUIRED_FILES:
             if name not in names:
@@ -175,12 +200,12 @@ def audit(root, *, require_complete=True, reject_unselected=False, include_readm
                                    detail='Required public project component is absent.'))
     if reject_unselected:
         for path in root.rglob('*'):
-            if path.is_file() and path.relative_to(root).as_posix() not in names:
-                issues.append(dict(path=path.relative_to(root).as_posix(),
+            if path.is_file() and relative_path(path, root) not in names:
+                issues.append(dict(path=relative_path(path, root),
                     kind='unreviewed_file', line=None, detail='File is outside the public-source allowlist.'))
     manifest = []
     for path in files:
-        relative = path.relative_to(root).as_posix()
+        relative = relative_path(path, root)
         if path.is_symlink():
             issues.append(dict(path=relative, kind='symlink', line=None,
                                detail='Source bundles require ordinary files.'))

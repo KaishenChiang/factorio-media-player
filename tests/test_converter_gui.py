@@ -77,11 +77,11 @@ class ConverterGuiSettingsTests(unittest.TestCase):
             source=Path(temp)/'test.mp4';source.write_bytes(b'test')
             with patch.object(gui.filedialog,'askopenfilename',return_value=str(source)),patch.object(app,'launch_job') as launch:
                 app.choose()
-                self.assertEqual(app.output.get(),str(source.resolve().parent))
+                self.assertTrue(Path(app.output.get()).samefile(source.parent))
                 self.assertEqual(launch.call_args.args[0]['action'],'probe')
                 app.start();request=launch.call_args.args[0]
             self.assertEqual(request['audio_quality'],'high');self.assertEqual(request['audio_device'],'auto')
-            self.assertTrue(request['export_txt']);self.assertEqual(request['output_dir'],str(source.parent))
+            self.assertTrue(request['export_txt']);self.assertTrue(Path(request['output_dir']).samefile(source.parent))
         app.set_busy(True)
         self.assertEqual(str(app.devices.buttons['cuda']['state']),'disabled')
         self.assertEqual(str(app.stop_button['state']),'normal');app.set_busy(False)
