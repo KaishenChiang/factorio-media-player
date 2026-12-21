@@ -43,7 +43,7 @@ class SourceReleaseTests(unittest.TestCase):
 
     def test_runtime_closure_contains_lazy_imports_and_excludes_old_research(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+            root = Path(temporary).resolve()
             self.fixture(root)
             modules = runtime_modules(root)
             self.assertTrue({'converter', 'product', 'lazy', 'cache'} <= modules)
