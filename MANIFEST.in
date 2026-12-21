@@ -83,7 +83,6 @@ include docs/USAGE.md docs/USAGE.zh-CN.md
 include docs/TROUBLESHOOTING.md docs/TROUBLESHOOTING.zh-CN.md
 include docs/ARCHITECTURE.md docs/ARCHITECTURE.zh-CN.md
 include docs/RELEASE_CHECKLIST.md docs/RELEASE_CHECKLIST.zh-CN.md docs/THIRD_PARTY.md docs/DEPENDENCIES.md
-include docs/assets/ui-zh.png docs/assets/ui-en.png
 include examples/README.md
 recursive-include .github *.md *.yml *.yaml
 prune work

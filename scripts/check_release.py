@@ -33,7 +33,7 @@ PUBLIC_DOCS = tuple(
     for name in ('INSTALLATION', 'BUILDING', 'USAGE', 'TROUBLESHOOTING',
                  'ARCHITECTURE', 'RELEASE_CHECKLIST')
     for suffix in ('', '.zh-CN')
-) + ('docs/THIRD_PARTY.md', 'docs/DEPENDENCIES.md', 'docs/assets/ui-zh.png', 'docs/assets/ui-en.png',
+) + ('docs/THIRD_PARTY.md', 'docs/DEPENDENCIES.md',
      'assets/factorio-media-player.ico', 'assets/GPL-3.0.txt',
      'examples/README.md')
 REQUIRED_FILES = (
