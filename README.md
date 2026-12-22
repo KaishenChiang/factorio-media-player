@@ -2,28 +2,28 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Convert local video and audio into playable vanilla Factorio circuit blueprints. Audio is reconstructed by waveform fitting against native Factorio instrument samples. The supported target is **Factorio 2.1.25 + Space Age DLC**.
+Convert local video or audio into playable Factorio blueprints. Audio is reconstructed by waveform fitting against native Factorio instrument samples. The supported target is **Factorio 2.1.25 + Space Age DLC**.
 
 ## Download and use
 
 **For direct use, download the [Windows package](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.2/factorio-media-player-1.0.2-windows.zip)**, extract the full folder, and double-click `factorio-media-player.exe`.
 
-GitHub's automatic `Source code (zip)` is for developers and does not include a ready-to-run EXE. For direct use, download the Windows package above.
+GitHub's automatic `Source code (zip)` is intended for developers and does not include a ready-to-run EXE. For direct use, download the Windows package above.
 
-1. Choose a local MP4, video, WAV, or other supported media file.
-2. Select output content, resolution, color depth, audio fitting quality, and fitting device.
+1. Choose a local video or audio file up to 300 seconds long.
+2. Select output content, resolution, color depth, audio fitting quality, and fitting acceleration.
 3. Click Generate. The blueprint TXT is saved beside the input file by default.
-4. Import the complete TXT into Factorio, build and power the circuit, then use the playback control.
-5. For the clearest presentation, keep only **Master volume** and **Alert sounds** enabled in the game's audio settings, turn off the other sound categories, and press `Ctrl+Shift+F4` to hide the game interface.
+4. Import the complete TXT into Factorio, build and power it, then turn on the playback switch.
+5. For the clearest presentation, keep only **Master volume** and **Alert sounds** enabled in the game's audio settings, turn off the other sound categories, then press `Ctrl+Shift+F4` to hide the game interface.
 
 > [!WARNING]
-> High-quality fitting can take a long time. The app shows an estimate before it starts.
+> High-quality audio fitting can take a long time and may take hours. The app shows an estimate before it starts.
 >
 > If estimated blueprint TXT size exceeds 100 MB, copying or importing may stutter. Save the game before importing a large blueprint.
 
 Each blueprint includes a solid rectangular space-platform foundation covering the circuit. Use it on a space platform. Separate electric poles are unnecessary. In a local full-length sample, the foundation added about 1.12 MB to the TXT.
 
-The package includes the application runtime, core dependencies, Tk/Tcl, and FFmpeg. Python installation is not required. Factorio audio samples are read from the local Factorio installation. Media, diagnostics, Factorio data, and fitting caches stay on the user's computer. The default cache location is `.factorio-media-player` beside the application.
+The package includes the application runtime, core dependencies, Tk/Tcl, and FFmpeg, so Python installation is not required. Factorio audio samples are read from the local Factorio installation. Media, diagnostics, Factorio data, and fitting caches stay on the user's computer. The default cache location is `.factorio-media-player` beside the application.
 
 ## Options
 
@@ -41,7 +41,7 @@ High-quality fitting follows the accepted K3 lineage. Fast fitting skips optiona
 
 GPU acceleration currently supports NVIDIA CUDA only. AMD, Intel, and integrated GPUs are not used by this option. CPU work remains part of fitting and preparation.
 
-In a local full-length test, high-quality fitting improved from about 100 minutes to 49 minutes. Actual time varies with hardware and media.
+In a local full-length test of Hua Niao Feng Yue, high-quality fitting fell from about 100 minutes on CPU to 49 minutes with GPU acceleration. Actual time varies with hardware and media.
 
 ## More information and license
 
