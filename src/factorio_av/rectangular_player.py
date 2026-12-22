@@ -14,7 +14,7 @@ from .blueprint import condition,output,sig
 from .player import arith,decider,compare_signals,CYAN
 from .player_wiring import PlayerBlueprint
 from .stateful_delta_video import pixel_channels
-from .complete_player import foundation
+from .streaming_blueprint import FoundationTiles
 from .native_player import static_checks
 
 BITS={'rgb333':(3,3,3),'rgb444':(4,4,4),'rgb555':(5,5,5),'rgb565':(5,6,5)}
@@ -312,10 +312,14 @@ def build_player(frames,audio,lanes,folder,*,color='rgb555',delta=False,deadband
     bp.control_bus(h+3.5);bp.normalize_wires()
     positions=[e['position']for e in bp.entities.values()]
     bounds=[math.floor(min(p['x']for p in positions))-2,math.floor(min(p['y']for p in positions))-2,math.ceil(max(p['x']for p in positions))+2,math.ceil(max(p['y']for p in positions))+2]
-    bp.data['tiles']=foundation(bp,ui_width,h)
+    # One solid, contiguous platform covering the full electrical blueprint
+    # bounds. Force-build can also create foundation beneath ghosts, while
+    # explicit tiles keep ordinary blueprint placement reliable and remove
+    # holes between the separated circuit modules.
+    bp.data['tiles']=FoundationTiles(bounds)
     audio_rectangle=[ax-4,min(ay-1,audio_control_y0),max(ax+audio_width,audio_control_x1),max(ay+max(acount*5,1),audio_control_y1)]
     video_rectangle=[min(ui_width+6,cx-5),-1,max(ui_width-control_x+1,bus_x+10),rect_height]
-    metadata=dict(name=name or folder.name,width=w,height=h,fps=30,play_entity=run,clock_entity=hold,progress_lamps=progress,progress_cells=ui_width,lamps=lamps,banks=banks,pixel_channels=pixel_ids,channels=pixel_ids[0] if pixel_ids else [],video_groups=gmeta,delta_video_groups=gmeta,video_row_networks_shared=False,audio_lanes=audio_meta,audio_groups=a_groups,duration_ticks=total,warmup_ticks=16,media_ticks=n*2,tail_ticks=30,playback_end_tick=end,video_signal_delay_ticks=vdelay,audio_signal_delay_ticks=vdelay,audio_control_values_preserved=True,audio_resume_envelope_preserved=True,audio_gain_delay_ticks=3,audio_pause_delay_ticks=1,foundation_bounds=bounds,entities=len(bp.entities),wires=len(bp.data['wires']),counts=dict(Counter(e['name']for e in bp.entities.values())),video_rom_output_items=video_output_items,audio_rom_output_items=audio_output_items,video_rectangle=video_rectangle,audio_rectangle=audio_rectangle,encoding=encoding,group_rows=group_rows,seek=False,pause=True,loop=False,layout='fixed rectangular local buses, video ROM to the right of the lamp array',video_mirror_axis=ui_width/2,video_circuit_side='right',audio_entity_start=audio_start)
+    metadata=dict(name=name or folder.name,width=w,height=h,fps=30,play_entity=run,clock_entity=hold,progress_lamps=progress,progress_cells=ui_width,lamps=lamps,banks=banks,pixel_channels=pixel_ids,channels=pixel_ids[0] if pixel_ids else [],video_groups=gmeta,delta_video_groups=gmeta,video_row_networks_shared=False,audio_lanes=audio_meta,audio_groups=a_groups,duration_ticks=total,warmup_ticks=16,media_ticks=n*2,tail_ticks=30,playback_end_tick=end,video_signal_delay_ticks=vdelay,audio_signal_delay_ticks=vdelay,audio_control_values_preserved=True,audio_resume_envelope_preserved=True,audio_gain_delay_ticks=3,audio_pause_delay_ticks=1,foundation_bounds=bounds,foundation_tile_count=len(bp.data['tiles']),foundation_layout='solid rectangle covering full electrical blueprint bounds',entities=len(bp.entities),wires=len(bp.data['wires']),counts=dict(Counter(e['name']for e in bp.entities.values())),video_rom_output_items=video_output_items,audio_rom_output_items=audio_output_items,video_rectangle=video_rectangle,audio_rectangle=audio_rectangle,encoding=encoding,group_rows=group_rows,seek=False,pause=True,loop=False,layout='fixed rectangular local buses, video ROM to the right of the lamp array',video_mirror_axis=ui_width/2,video_circuit_side='right',audio_entity_start=audio_start)
     bp.metadata.update(metadata);checks=static_checks(bp,expected,audio)
     from .compact_audio import Networks
     networks=Networks(bp.data['wires'])

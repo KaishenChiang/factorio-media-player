@@ -80,8 +80,9 @@ class ConverterGuiSettingsTests(unittest.TestCase):
                 self.assertTrue(Path(app.output.get()).samefile(source.parent))
                 self.assertEqual(launch.call_args.args[0]['action'],'probe')
                 app.start();request=launch.call_args.args[0]
-            self.assertEqual(request['audio_quality'],'high');self.assertEqual(request['audio_device'],'auto')
-            self.assertTrue(request['export_txt']);self.assertTrue(Path(request['output_dir']).samefile(source.parent))
+            self.assertEqual(request['action'],'preflight')
+            self.assertEqual(app.pending_conversion['audio_quality'],'high');self.assertEqual(app.pending_conversion['audio_device'],'auto')
+            self.assertTrue(app.pending_conversion['export_txt']);self.assertTrue(Path(app.pending_conversion['output_dir']).samefile(source.parent))
         app.set_busy(True)
         self.assertEqual(str(app.devices.buttons['cuda']['state']),'disabled')
         self.assertEqual(str(app.stop_button['state']),'normal');app.set_busy(False)
@@ -103,6 +104,36 @@ class ConverterGuiSettingsTests(unittest.TestCase):
         self.assertEqual(app.languages.buttons['zh'].cget('text'),'中文')
         self.assertEqual(app.languages.buttons['en'].cget('text'),'English')
 
+    def test_preflight_shows_compact_rom_and_time_warnings_before_conversion(self):
+        root,app=self.make_app()
+        app.job_action='preflight';app.pending_time_estimate=4800
+        app.pending_conversion=dict(action='convert',input_file='movie.mp4',risk_confirmed=True)
+        app.set_busy(True)
+        calls=[]
+        with patch.object(app,'risk_dialog',side_effect=lambda title,body: calls.append((title,body)) or True), \
+                patch.object(app,'launch_job') as launch:
+            app.handle_event(dict(kind='done',action='preflight',report=dict(risk=dict(level='warning',metrics=dict(txt_bytes=125_000_000)))))
+        self.assertEqual(len(calls),1)
+        self.assertIn('125 MB',calls[0][1])
+        self.assertIn('1小时20分',calls[0][1])
+        self.assertNotIn('历史冷拟合',calls[0][1])
+        self.assertEqual(launch.call_args.args[0]['risk_confirmed'],True)
+
+    def test_declining_preflight_keeps_conversion_unstarted(self):
+        root,app=self.make_app()
+        app.pending_time_estimate=7200
+        app.pending_conversion=dict(action='convert',input_file='movie.mp4')
+        app.set_busy(True)
+        with patch.object(app,'risk_dialog',return_value=False),patch.object(app,'launch_job') as launch:
+            app.handle_event(dict(kind='done',action='preflight',report=dict(risk=None)))
+        launch.assert_not_called()
+        self.assertIsNone(app.pending_conversion)
+        self.assertFalse(app.busy)
+
+    def test_compact_risk_strings_are_localized(self):
+        self.assertIn('100 MB',STRINGS['rom_warning_short'][0])
+        self.assertNotIn('本机历史冷拟合',STRINGS['time_warning_short'][0])
+
     def test_completion_enables_result_actions_and_displays_actual_size(self):
         root,app=self.make_app()
         with tempfile.TemporaryDirectory() as temp:
@@ -116,29 +147,42 @@ class ConverterGuiSettingsTests(unittest.TestCase):
             with patch.object(root,'clipboard_clear') as clear,patch.object(root,'clipboard_append') as append:app.copy_blueprint()
             clear.assert_called_once();append.assert_called_once_with('0test')
 
-    def test_progress_displays_total_estimate_and_remains_monotonic(self):
+    def test_rom_warning_uses_one_hundred_mb_threshold_and_red_label(self):
+        root,app=self.make_app()
+        report=dict(resource_risk=dict(level='warning',metrics=dict(txt_bytes=101_000_000,
+            uncompressed_json_bytes=300_000_000,rom_output_items=123,entities=456)))
+        app.resource_report=(report,False);app.render_resources()
+        self.assertIn('100 MB',app.resources.cget('text'))
+        self.assertEqual(str(app.resources.cget('foreground')),'#b42318')
+        app.resource_report=(dict(resource_risk=dict(level='normal',metrics=dict(txt_bytes=50_000_000,
+            uncompressed_json_bytes=900_000_000,rom_output_items=123,entities=456))),False)
+        app.render_resources()
+        self.assertNotIn('100 MB',app.resources.cget('text'))
+        self.assertNotEqual(str(app.resources.cget('foreground')),'#b42318')
+
+    def test_progress_displays_one_remaining_estimate_and_remains_monotonic(self):
         root,app=self.make_app();app.job_action='convert';app.set_busy(True)
         app.apply_progress(dict(stage='audio_vocal',overall_fraction=.6,eta_seconds_range=[60,120],eta_scope='current_audio_phase',total_seconds_range=[180,300],elapsed_seconds=60))
-        self.assertIn('总预计耗时',app.eta.cget('text'))
-        self.assertIn('预计剩余',app.remaining.cget('text'))
-        self.assertEqual(app.progress_label.cget('text'),'60%')
+        self.assertEqual(app.eta.cget('text'),app.t('remaining_eta',time=gui.human_duration(90,app.language.get())))
+        self.assertEqual(app.remaining.cget('text'),app.t('estimate_hint'))
+        self.assertEqual(app.progress_label.cget('text'),app.t('estimated_progress',percent='60'))
         self.assertEqual(app.status.cget('text'),'人声优先细化')
         app.apply_progress(dict(stage='audio_vocal',overall_fraction=.3))
         self.assertEqual(float(app.progress['value']),60)
         app.set_busy(False)
 
-    def test_stage_only_estimate_is_never_presented_as_total(self):
+    def test_stage_estimate_is_presented_as_one_remaining_value(self):
         root,app=self.make_app();app.job_action='convert';app.set_busy(True)
         app.apply_progress(dict(stage='audio_vocal',eta_seconds_range=[60,120],eta_scope='current_audio_phase'))
-        self.assertEqual(app.eta.cget('text'),app.t('total_waiting'))
-        self.assertFalse(app.remaining.grid_info())
+        self.assertEqual(app.eta.cget('text'),app.t('remaining_eta',time=gui.human_duration(90,app.language.get())))
+        self.assertTrue(app.remaining.grid_info())
         app.set_busy(False)
 
-    def test_expired_total_estimate_keeps_remaining_uncertainty_visible(self):
+    def test_unmeasured_work_does_not_show_a_fabricated_countdown(self):
         root,app=self.make_app();app.job_action='convert';app.set_busy(True)
         app.apply_progress(dict(stage='audio_vocal',total_seconds_range=[5,10],elapsed_seconds=30))
-        self.assertIn('0分10秒',app.remaining.cget('text'))
-        self.assertNotEqual(app.remaining.cget('text'),'预计剩余 0分00秒—0分00秒')
+        self.assertEqual(app.eta.cget('text'),app.t('unknown_eta'))
+        self.assertFalse(app.remaining.grid_info())
         app.set_busy(False)
 
     def test_auto_environment_result_does_not_interrupt_active_conversion(self):

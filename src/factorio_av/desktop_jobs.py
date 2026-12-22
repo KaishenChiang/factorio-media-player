@@ -46,8 +46,10 @@ class DesktopJob:
         self.events_file = self.folder / 'events.jsonl'
         self.log_file = self.folder / 'conversion.log'
         self.request_path = self.folder / 'request.json'
+        self.confirmation_file = self.folder / 'continue.requested'
         self.request.update(events_file=str(self.events_file), log_file=str(self.log_file),
-                            cancel_file=str(self.folder / 'cancel.requested'))
+                            cancel_file=str(self.folder / 'cancel.requested'),
+                            confirmation_file=str(self.confirmation_file))
         self.request_path.write_text(json.dumps(self.request, ensure_ascii=False, indent=2), encoding='utf-8')
         self.process = None
         self.thread = None

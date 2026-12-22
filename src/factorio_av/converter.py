@@ -22,7 +22,8 @@ def write_json_atomic(path, value):
     os.replace(temporary, path)
 
 def prepare(input_file, content='av', resolution='160x90', output_dir=None, *, color=None,
-            audio_quality=DEFAULT_AUDIO_QUALITY, audio_device=DEFAULT_AUDIO_DEVICE, _window=None, log=print):
+            audio_quality=DEFAULT_AUDIO_QUALITY, audio_device=DEFAULT_AUDIO_DEVICE,
+            audio_cache_root=None, legacy_audio_cache_roots=(), _window=None, log=print):
     validate_audio_options(audio_quality, audio_device)
     if content not in ('av', 'video', 'audio') or resolution not in RESOLUTIONS:
         raise ValueError('输出内容或分辨率不受支持。')
@@ -76,7 +77,7 @@ def prepare(input_file, content='av', resolution='160x90', output_dir=None, *, c
         np.save(folder / 'audio_pcm.npy', audio)
     from .resource_risk import assess_resources, estimate_video_resources
     early_risk=estimate_video_resources(frames,color=color,deadband=video_deadband) if height else None
-    if early_risk and early_risk['level'] in ('high','very_high'):
+    if early_risk and early_risk['level']=='warning':
         recommendations=[]
         color_comparisons=[]
         size_order=list(RESOLUTIONS)
@@ -113,7 +114,8 @@ def prepare(input_file, content='av', resolution='160x90', output_dir=None, *, c
     if early_risk and early_risk['message']:log('生成前画面部分预估，不含音频，文件体积尚未生成\n'+early_risk['message'])
     report = dict(profile=PROFILE['version'], profile_sha256=PROFILE_SHA, content=content, resolution=[width,height], fps=30, sound_setting=176, video_encoding=dict(color=color,delta=True,temporal_deadband=video_deadband), media_ticks=count*2, warmup_ticks=16, tail_ticks=30, duration_ticks=count*2+46, video_rom_readers=video_rom, lamps=width*height, media=media, cold_fit_required=audio is not None, quality_verified_on_arbitrary_media=False, video_preflight_risk=early_risk, estimate_note='ROM output-item count is exact for the decoded J3 frames and selected encoding. TXT/JSON byte counts and import resources are estimates until serialization and client import.')
     report['audio_options'] = dict(quality=audio_quality, device=audio_device)
-    report['audio_cache_root'] = str(output_root / 'shared_audio_cache')
+    report['audio_cache_root'] = str(Path(audio_cache_root) if audio_cache_root else output_root / 'shared_audio_cache')
+    report['legacy_audio_cache_roots'] = [str(Path(path)) for path in legacy_audio_cache_roots]
     write_json_atomic(folder / 'prepared.json', report)
     log(f'准备完成，{count}帧，{count/30:.3f}秒，画面ROM {video_rom}个')
     if video_rom > 200000:
@@ -136,7 +138,8 @@ def finish(folder, frames, audio, report, *, color=None, audio_quality=None, aud
         from .release_audio import fit_release_audio
         values, lanes, tracks, audio_report, preflight = fit_release_audio(
             audio, report['media_ticks'], folder, quality=audio_quality, device=audio_device,
-            cache_root=report.get('audio_cache_root'), log=log)
+            cache_root=report.get('audio_cache_root'),
+            legacy_cache_roots=report.get('legacy_audio_cache_roots', ()), log=log)
         (folder / 'tracks.json').write_text(json.dumps(tracks), encoding='utf-8')
         (folder / 'lanes.json').write_text(json.dumps(lanes), encoding='utf-8')
     (folder / 'audio_report.json').write_text(json.dumps(audio_report, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -158,9 +161,11 @@ def finish(folder, frames, audio, report, *, color=None, audio_quality=None, aud
     return folder
 
 def convert(input_file, content='av', resolution='160x90', output_dir=None, *, color=None,
-            audio_quality=DEFAULT_AUDIO_QUALITY, audio_device=DEFAULT_AUDIO_DEVICE, _window=None, log=print):
+            audio_quality=DEFAULT_AUDIO_QUALITY, audio_device=DEFAULT_AUDIO_DEVICE,
+            audio_cache_root=None, legacy_audio_cache_roots=(), _window=None, log=print):
     folder, frames, audio, report = prepare(input_file, content, resolution, output_dir, color=color,
-        audio_quality=audio_quality, audio_device=audio_device, _window=_window, log=log)
+        audio_quality=audio_quality, audio_device=audio_device, audio_cache_root=audio_cache_root,
+        legacy_audio_cache_roots=legacy_audio_cache_roots, _window=_window, log=log)
     return finish(folder, frames, audio, report, color=color, log=log)
 
 def main():

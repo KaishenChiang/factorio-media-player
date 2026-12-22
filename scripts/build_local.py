@@ -153,6 +153,7 @@ def main():
                '--onedir', '--windowed', '--name', NAME,
                '--manifest', str(ROOT / 'scripts' / 'factorio-media-player.manifest'),
                '--icon', str(ROOT / 'assets' / 'factorio-media-player.ico'),
+               '--add-data', str(ROOT / 'assets' / 'factorio-media-player.ico') + os.pathsep + 'assets',
                '--paths', str(ROOT / 'src'),
                '--distpath', str(work / 'dist'), '--workpath', str(work / 'build'),
                '--specpath', str(work / 'spec'),
@@ -183,17 +184,24 @@ def main():
         (output / '.factorio-media-player-runtime.json').write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding='utf-8')
     ffmpeg_message = ('本包已包含FFmpeg，并会优先使用包内版本。\n' if ffmpeg_bundle else
                       '本包未包含FFmpeg，需要通过环境检查提供本机FFmpeg。\n')
+    media_note = (
+        '视频ROM按选择的RGB色深量化颜色，每个电路字打包两帧并存储帧间颜色差分，最后压缩整个蓝图字符串。\n'
+        if args.public_release else
+        '视频ROM使用RGB色彩量化、两帧打包和帧间差分，再压缩蓝图字符串。\n'
+    )
     package_heading = NAME + (' 1.0.0 Windows release / Windows发行版' if args.public_release else ' 本地试用版 / Local trial')
     readme = (
         package_heading + '\n\n'
         '双击' + NAME + '.exe启动。请保留整个文件夹，不能只复制exe。\n'
         '本包包含转换器界面与CPU基础运行库。高质量档在没有可选分离环境时仍使用高质量K3基线，CUDA和人声优先细化属于可选加速与增强。\n'
+        + media_note +
         '不会上传媒体，也不包含游戏音样、用户歌曲、录音或拟合缓存。\n'
         '游戏音样需要本机合法安装Factorio。' + ffmpeg_message +
         ('可从GitHub Release下载。\n' if args.public_release else '先本地试用，尚未公开发布GitHub。\n')
         + ('\n本包带本机私有运行路径，仅供当前电脑试用，不可直接公开分发。\n' if local_config else '')
         + '\nOpen ' + NAME + '.exe and keep the entire folder together.\n'
         'The GUI and basic CPU runtime are included. High quality falls back to the accepted K3 baseline when optional stem separation is absent. CUDA and vocal-priority refinement are optional.\n' +
+        'Video ROM data is quantized, packs two frames per circuit word, stores frame deltas, then compresses the blueprint string.\n' +
         ('FFmpeg is bundled and selected through a relative runtime configuration.\n' if ffmpeg_bundle else
          'FFmpeg is not bundled and must be supplied by the local environment.\n') +
         ('No user media, game audio samples, or fitting caches are bundled. This package is prepared for the v1.0.0 release.\n'

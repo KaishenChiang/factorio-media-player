@@ -58,12 +58,13 @@ class ProgressTracker:
         metrics = risk.get('metrics') or {}
         items = max(0, float(metrics.get('rom_output_items', 0)))
         txt = max(0, float(metrics.get('txt_bytes', 0)))
-        self.finalization_allowance = [max(1., items/500_000 + txt/100_000_000),
-                                      max(10., items/20_000 + txt/5_000_000 + 5.)]
-        if self.content == 'video' and self.clock()-self.started >= .5:
-            self._set_total_remaining(self.finalization_allowance,
-                ['measured_preparation_elapsed', 'provisional_serialization_and_disk_allowance'])
-        return self.snapshot('prepared', 1., .2, message_key='progress.prepared')
+        # A single middle estimate avoids the old 3-to-16-hour display. This
+        # remains provisional until the first measured solver calls/chunks.
+        self.finalization_allowance = [max(20., items/200_000 + txt/25_000_000 + 15.)] * 2
+        return self.snapshot('prepared', 1., .2,
+            eta=self.finalization_allowance if self.content == 'video' else None,
+            scope='blueprint_serialization' if self.content == 'video' else None,
+            message_key='progress.prepared')
 
     def _set_total_remaining(self, remaining, basis):
         self.total_remaining = [max(0., float(value)) for value in remaining]
@@ -110,7 +111,7 @@ class ProgressTracker:
             remaining[0]+=future*.4
             remaining[1]+=future*3.
             basis.append('remaining_vocal_iteration_budget_with_wide_uncertainty')
-        finalization=self.finalization_allowance or [1., 20.]
+        finalization=self.finalization_allowance or [30.,30.]
         remaining=[remaining[i]+finalization[i] for i in range(2)]
         basis.append('provisional_audio_export_blueprint_and_disk_allowance')
         self._set_total_remaining(remaining,basis)
@@ -136,9 +137,24 @@ class ProgressTracker:
         start, span = ranges[self.phase]
         elapsed = self.clock()-self.phase_started[self.phase]
         self._update_audio_total(phase_fraction,elapsed)
-        if eta is None and elapsed>=2 and .05<=phase_fraction<.98:
-            remaining=elapsed*(1-phase_fraction)/phase_fraction
-            eta=[remaining*.5,remaining*2.]
+        if eta is None and elapsed>=3 and .04<=phase_fraction<.995:
+            projected_phase=elapsed/phase_fraction
+            remaining=max(0.,projected_phase-elapsed)
+            if self.phase=='baseline' and self.quality=='high':
+                # Local logs show a separate 120-iteration vocal refinement
+                # after the five-stage baseline. Scale it from the measured
+                # baseline duration, then replace this estimate at phase change.
+                remaining += projected_phase*(120/470)
+            final=self.finalization_allowance or [30.,30.]
+            remaining += sum(final)/len(final)
+            eta=[remaining,remaining]
+        elif eta is not None:
+            current=sum(eta)/len(eta)
+            if self.phase=='baseline' and self.quality=='high' and elapsed>=3 and phase_fraction>=.04:
+                current += (elapsed/phase_fraction)*(120/470)
+            final=self.finalization_allowance or [30.,30.]
+            current += sum(final)/len(final)
+            eta=[current,current]
         return self.snapshot('audio_'+self.phase, phase_fraction, start+span*phase_fraction,
             eta=eta, scope='current_audio_phase' if eta is not None else None,
             message_key=message_key or 'progress.audio_'+self.phase, message_args=message_args)
@@ -204,7 +220,6 @@ class ProgressTracker:
                 eta=[remaining*.6,remaining*1.8]
             value=self._audio(start+span*fraction,message_key='progress.optimizing',
                               message_args=dict(step=self.step,calls=call))
-            if eta is not None:value.update(eta_seconds_range=eta,eta_scope='current_solver_step')
             return value
         if text.startswith('量化音量'):
             if self.total_remaining is not None:
@@ -229,6 +244,17 @@ def desktop_work_folder(output, input_file):
     source=Path(input_file).expanduser().resolve()
     key=hashlib.sha256(str(source).casefold().encode('utf-8')).hexdigest()[:10]
     return Path(output)/'.factorio-media-player'/(safe_stem(source.stem,48)+'_'+key)
+
+
+def legacy_desktop_work_folder(output, input_file):
+    """Location used by older builds, retained only for cache migration."""
+    return desktop_work_folder(output, input_file)
+
+
+def app_work_folder(workspace, input_file):
+    source=Path(input_file).expanduser().resolve()
+    key=hashlib.sha256(str(source).casefold().encode('utf-8')).hexdigest()[:16]
+    return Path(workspace)/'jobs'/(safe_stem(source.stem,48)+'_'+key)
 
 
 def _same_file(left, right):

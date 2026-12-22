@@ -14,8 +14,8 @@ dependencies = ["numpy", "scipy", "pillow", "soundfile", "threadpoolctl"]
 
 [project.optional-dependencies]
 quality = ["demucs-infer==4.4.0"]
-cuda12 = ["cupy-cuda12x"]
-cuda13 = ["cupy-cuda13x"]
+cuda12 = ["cupy-cuda12x[ctk]"]
+cuda13 = ["cupy-cuda13x[ctk]"]
 
 [project.scripts]
 factorio-media-player = "factorio_av.converter:main"

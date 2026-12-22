@@ -11,6 +11,27 @@ def application_dir():
     return Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parents[2]
 
 
+def resource_path(*parts):
+    root = Path(getattr(sys, '_MEIPASS', application_dir()))
+    return root.joinpath(*parts)
+
+
+def workspace_dir():
+    """Return a writable cache root beside the app, falling back per-user."""
+    preferred = application_dir() / '.factorio-media-player'
+    fallback = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'factorio-media-player'
+    for root in (preferred, fallback):
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+            probe = root / ('.write-test-' + str(os.getpid()))
+            probe.write_bytes(b'')
+            probe.unlink()
+            return root
+        except OSError:
+            continue
+    raise OSError('无法在程序目录或用户数据目录创建工作缓存。')
+
+
 def config_path():
     legacy = application_dir() / '.factouh-runtime.json'
     current = application_dir() / '.factorio-media-player-runtime.json'

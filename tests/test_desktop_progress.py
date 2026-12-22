@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from factorio_av.desktop_progress import (ProgressTracker, desktop_work_folder,
+from factorio_av.desktop_progress import (ProgressTracker, desktop_work_folder, app_work_folder,
                                           export_blueprint_txt, safe_stem)
 
 
@@ -25,7 +25,7 @@ class DesktopProgressTests(unittest.TestCase):
         tracker=ProgressTracker(duration_seconds=30)
         value=tracker.observe('音频 high 分块 1/4，本阶段预计剩余 1.2—2.4 分钟（随实际耗时更新）')
         self.assertEqual(value['stage_fraction'],.25)
-        self.assertEqual(value['eta_seconds_range'],[72.,144.])
+        self.assertEqual(value['eta_seconds_range'],[138.,138.])
         self.assertEqual(value['message_args'],dict(completed=1,total=4))
         self.assertLess(value['overall_fraction'],.78)
 
@@ -48,7 +48,7 @@ class DesktopProgressTests(unittest.TestCase):
         tracker.observe('Joint objective call 10, loss 1, 1s')
         clock[0]=3.
         value=tracker.observe('Joint objective call 20, loss 1, 3s')
-        self.assertEqual(value['eta_scope'],'current_solver_step')
+        self.assertEqual(value['eta_scope'],'current_audio_phase')
         self.assertEqual(value['message_args']['calls'],20)
         self.assertTrue(value['estimated'])
 
@@ -116,15 +116,12 @@ class DesktopProgressTests(unittest.TestCase):
         self.assertGreater(value['remaining_seconds_range'][0],30.)
         self.assertTrue(any('vocal' in value for value in value['estimate_basis']))
 
-    def test_expired_total_estimate_widens_instead_of_sticking_at_zero(self):
-        clock=[0.]
-        tracker=ProgressTracker(content='video',clock=lambda:clock[0])
-        clock[0]=1.
-        tracker.set_prepared(dict(media_ticks=24))
-        clock[0]=100.
-        value=tracker.snapshot()
-        self.assertGreater(value['remaining_seconds_range'][1],0.)
-        self.assertGreater(value['total_seconds_range'][1],100.)
+    def test_video_only_estimate_starts_after_rom_preparation(self):
+        tracker=ProgressTracker(content='video')
+        value=tracker.set_prepared(dict(media_ticks=24,
+            video_preflight_risk=dict(metrics=dict(rom_output_items=100000,txt_bytes=1_000_000))))
+        self.assertEqual(value['eta_scope'],'blueprint_serialization')
+        self.assertEqual(value['eta_seconds_range'][0],value['eta_seconds_range'][1])
 
 
 class DesktopTxtExportTests(unittest.TestCase):
@@ -140,6 +137,13 @@ class DesktopTxtExportTests(unittest.TestCase):
         self.assertEqual(one.parent,root/'.factorio-media-player')
         self.assertNotEqual(one,two)
         self.assertEqual(one,desktop_work_folder(root,Path('/a/movie.mp4')))
+
+    def test_app_work_folder_is_outside_media_directory_and_stable_per_source(self):
+        root=Path('/application/.factorio-media-player')
+        one=app_work_folder(root,Path('/media/movie.mp4'))
+        self.assertEqual(one.parent,root/'jobs')
+        self.assertNotEqual(one,app_work_folder(root,Path('/other/movie.mp4')))
+        self.assertEqual(one,app_work_folder(root,Path('/media/movie.mp4')))
 
     def test_export_is_complete_reuses_equal_content_and_preserves_different_files(self):
         with tempfile.TemporaryDirectory() as temp:

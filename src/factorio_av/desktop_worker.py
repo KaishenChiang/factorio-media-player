@@ -8,7 +8,8 @@ import shutil
 import sys
 import time
 import traceback
-from .desktop_progress import ProgressTracker, desktop_work_folder, export_blueprint_txt
+from .desktop_progress import ProgressTracker, app_work_folder, desktop_work_folder, export_blueprint_txt
+from .desktop_runtime import workspace_dir
 
 
 class ConversionCancelled(Exception):
@@ -29,7 +30,7 @@ class ProgressLog:
         lines = self.pending.split('\n')
         self.pending = lines.pop()[-2000:]
         for line in lines:
-            if line.startswith(('Joint objective call ', 'Block fit ', 'Built stereo ', 'Spectral ')):
+            if line.startswith(('Joint objective call ', 'Block fit ', 'Built stereo ', 'Spectral ', '音频并行调度')):
                 if self.cancel.exists():
                     raise ConversionCancelled()
                 now = time.monotonic()
@@ -107,6 +108,21 @@ def main(request_path):
                 from .media_input import probe
                 emit('done', action=action, report=asdict(probe(request['input_file'])), message='媒体探测完成')
                 return 0
+            if action == 'preflight':
+                from .media_input import probe, compatible_contents
+                info = probe(request['input_file'])
+                content = request.get('content', 'av')
+                if content not in compatible_contents(info):
+                    raise ValueError('输入不包含所选输出需要的视频或音频流。')
+                if content == 'audio':
+                    risk = None
+                else:
+                    from .resource_risk import estimate_video_file
+                    risk = estimate_video_file(info, request.get('resolution', '160x90'),
+                                               color=request.get('color', 'rgb555'))
+                emit('done', action=action, report=dict(media=asdict(info), risk=risk),
+                     message='生成前风险预检完成')
+                return 0
             if action != 'convert':
                 raise ValueError('不支持的桌面任务。')
             from .converter import prepare, finish, write_json_atomic
@@ -124,7 +140,8 @@ def main(request_path):
                 emit('device', report=execution, message='拟合设备 ' + execution['backend'].upper())
             output = Path(request['output_dir']).expanduser().absolute()
             output.mkdir(parents=True, exist_ok=True)
-            work_output = desktop_work_folder(output,request['input_file']) if request.get('export_txt') else output
+            workspace = workspace_dir()
+            work_output = app_work_folder(workspace, request['input_file'])
             work_output.mkdir(parents=True,exist_ok=True)
             free = shutil.disk_usage(output).free
             emit('progress', message=f'输出磁盘可用 {free/1e9:.1f} GB，开始解码并估算ROM')
@@ -137,8 +154,20 @@ def main(request_path):
             with cache_lock(work_output / '.conversion.lock', log):
                 folder, frames, audio, report = prepare(request['input_file'], content,
                     request.get('resolution', '160x90'), work_output, color=request.get('color', 'rgb555'),
-                    audio_quality=quality, audio_device=device, log=log)
+                    audio_quality=quality, audio_device=device,
+                    audio_cache_root=workspace / 'audio-cache',
+                    legacy_audio_cache_roots=[desktop_work_folder(Path(request['input_file']).parent, request['input_file']) / 'shared_audio_cache'],
+                    log=log)
                 emit('prepared', report=report, message='画面准备完成，开始音频拟合或蓝图生成', **tracker.set_prepared(report))
+                risk = report.get('video_preflight_risk') or {}
+                if risk.get('level') not in (None, 'normal') and not request.get('risk_confirmed'):
+                    continuation = Path(request['confirmation_file'])
+                    emit('risk_gate', report=risk, confirmation_file=str(continuation),
+                         message='生成前ROM风险确认')
+                    while not continuation.exists():
+                        if cancel.exists():
+                            raise ConversionCancelled()
+                        time.sleep(.15)
                 import numpy as np
                 if quality == 'high' and audio is not None and np.any(audio):
                     try:

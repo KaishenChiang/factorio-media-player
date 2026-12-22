@@ -32,6 +32,22 @@ class DesktopWorkerTests(unittest.TestCase):
             probe.assert_called_once_with('synthetic.wav')
             self.assertTrue(all('log_file' in value and 'elapsed_seconds' in value for value in events))
 
+    def test_preflight_estimates_rom_before_conversion_prepare(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary)
+            risk=dict(level='warning',metrics=dict(txt_bytes=120_000_000))
+            info=MediaInfo('synthetic.mp4',30,True,True,160,90)
+            with patch('factorio_av.media_input.probe',return_value=info), \
+                    patch('factorio_av.resource_risk.estimate_video_file',return_value=risk) as estimate, \
+                    patch('factorio_av.converter.prepare') as prepare:
+                code,events=self.run_request(root,action='preflight',input_file='synthetic.mp4',
+                    content='av',resolution='160x90',color='rgb555')
+            self.assertEqual(code,0)
+            self.assertEqual(events[-1]['action'],'preflight')
+            self.assertEqual(events[-1]['report']['risk'],risk)
+            estimate.assert_called_once_with(info,'160x90',color='rgb555')
+            prepare.assert_not_called()
+
     def test_environment_emits_capabilities_without_conversion(self):
         report = dict(cuda=dict(available=False),separator=dict(available=False))
         with tempfile.TemporaryDirectory() as temporary, patch.object(worker,'environment_report',return_value=report), \

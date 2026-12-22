@@ -23,6 +23,69 @@ def _initialize_audio_worker():
     global _WORKER_BANK
     _WORKER_BANK = load_bank()
 
+
+def _system_cpu_load():
+    """Sample total Windows CPU load for phase-level worker budgeting."""
+    if os.name != 'nt':
+        return None
+    import ctypes
+    import time as _time
+    class FileTime(ctypes.Structure):
+        _fields_ = [('low', ctypes.c_ulong), ('high', ctypes.c_ulong)]
+    def value(item):
+        return (int(item.high) << 32) | int(item.low)
+    try:
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        first = [FileTime(), FileTime(), FileTime()]
+        second = [FileTime(), FileTime(), FileTime()]
+        if not kernel.GetSystemTimes(*(ctypes.byref(item) for item in first)):
+            return None
+        _time.sleep(.12)
+        if not kernel.GetSystemTimes(*(ctypes.byref(item) for item in second)):
+            return None
+        idle = value(second[0]) - value(first[0])
+        total = sum(value(second[i]) - value(first[i]) for i in (1, 2))
+        return max(0., min(1., 1. - idle / max(1, total)))
+    except (AttributeError, OSError, TypeError):
+        return None
+
+
+def auto_audio_workers(*, ticks, backend='cpu'):
+    """Choose a safe parallel block count from CPU and currently free RAM."""
+    if backend == 'cuda':
+        return 1
+    cpu_count = os.process_cpu_count() if hasattr(os, 'process_cpu_count') else os.cpu_count()
+    cpu_count = max(1, int(cpu_count or 1))
+    # Use physical-core estimate when the OS only exposes logical processors.
+    cores = max(1, cpu_count // 2) if cpu_count >= 8 else cpu_count
+    cap = min(8, cores)
+    try:
+        from .resource_risk import available_memory_bytes
+        available = available_memory_bytes()
+    except Exception:
+        available = None
+    if available:
+        # Each in-flight K3 block needs several waveform, STFT and coefficient
+        # arrays. Keep a 40% system reserve and about 2 GB per worker.
+        memory_cap = max(1, int(max(0, available * .60) // 2_000_000_000))
+        cap = min(cap, memory_cap)
+    load = _system_cpu_load()
+    if load is not None:
+        # Reserve CPU capacity when another workload is already active.
+        headroom = max(1, math.ceil(cores * max(.15, 1. - load)))
+        cap = min(cap, headroom)
+    # Short inputs do not have enough independent windows to benefit from
+    # process startup and duplicated sample-bank memory.
+    chunk_count = max(1, math.ceil(max(1, int(ticks)) / 480))
+    cap = min(cap, chunk_count)
+    override = os.environ.get('FACTOU_AUDIO_WORKERS')
+    if override:
+        try:
+            cap = min(cap, max(1, int(override)))
+        except ValueError:
+            pass
+    return max(1, cap)
+
 def _fit_chunk_job(payload):
     core_start, lo, hi, local, chunk_folder, local_id, quality, backend, initial = payload
     bank = _WORKER_BANK if _WORKER_BANK is not None else load_bank()
@@ -358,16 +421,13 @@ def fit_continuous(bank, reference, folder, ident, log=print, *, quality=None, b
         chunk_folder = cache_folder(folder / 'chunks', local_id)
         seed = initial[lo:hi] if initial is not None else None
         jobs.append((core_start, lo, hi, local, str(chunk_folder), local_id, quality, backend, seed))
-    default_workers = min(4, max(1, (os.cpu_count() or 1) // 8))
-    from .resource_risk import available_memory_bytes
-    available = available_memory_bytes()
-    if available:
-        default_workers = min(default_workers, max(1, int(available * .6 // 2_500_000_000)))
-    workers = max(1, int(workers or os.environ.get('FACTOU_AUDIO_WORKERS', str(default_workers))))
+    default_workers = auto_audio_workers(ticks=ticks, backend=backend)
+    workers = max(1, int(workers or default_workers))
     # One resident solver per physical GPU. Independent CPU workers remain
     # available for CPU-only fitting without competing CUDA contexts.
     if backend == 'cuda': workers = 1
     if fit_short.__module__ != __name__: workers = 1
+    log(f'音频并行调度 {workers} 个CPU工作进程 / {backend.upper()}。每个拟合阶段开始时按可用内存、CPU逻辑数和块数重新选择。')
     started = time.perf_counter()
     def completed_jobs():
         if workers > 1 and len(jobs) > 1:

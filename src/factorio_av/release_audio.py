@@ -1,6 +1,8 @@
 """Public quality selection over the accepted K3 lineage and fast K3 solver."""
 from pathlib import Path
+import hashlib
 import json
+import shutil
 import time
 
 import numpy as np
@@ -12,7 +14,7 @@ from .converter_audio import (load_bank, reference_audio, identity, cache_folder
 
 
 def fit_release_audio(audio, media_ticks, folder, *, quality='high', device='auto',
-                      worker_python=None, cache_root=None, log=print):
+                      worker_python=None, cache_root=None, legacy_cache_roots=(), log=print):
     from .cache_lock import cache_lock
     from .local_paths import internal_path
     validate_audio_options(quality, device)
@@ -20,11 +22,12 @@ def fit_release_audio(audio, media_ticks, folder, *, quality='high', device='aut
     key = hash_array(audio) + '-' + str(media_ticks) + '-' + quality
     with cache_lock(root / 'locks' / (key + '.lock'), log):
         return _fit_release_audio(audio, media_ticks, folder, quality=quality, device=device,
-                                  worker_python=worker_python, cache_root=root, log=log)
+                                  worker_python=worker_python, cache_root=root,
+                                  legacy_cache_roots=legacy_cache_roots, log=log)
 
 
 def _fit_release_audio(audio, media_ticks, folder, *, quality, device,
-                       worker_python, cache_root, log):
+                       worker_python, cache_root, legacy_cache_roots, log):
     """Keep original K3 -> vocal-target refinement as the high-quality lineage.
 
     Fast preserves the prior sparse + 12-iteration path, including its original
@@ -68,6 +71,7 @@ def _fit_release_audio(audio, media_ticks, folder, *, quality, device,
     else:
         target_reference = reference
     ident = identity(reference, bank, quality=quality, backend=backend)
+    _migrate_cache(cache_root / 'coefficients', ident, legacy_cache_roots, log)
     baseline_cache = cache_folder(cache_root / 'coefficients', ident)
     log('拟合原音轨K3系数，可续算已完成阶段' if quality == 'high' else '快速K3拟合，可续算已完成分块')
     coefficients, keys, fit_report = fit_continuous(bank, reference, baseline_cache,
@@ -76,6 +80,7 @@ def _fit_release_audio(audio, media_ticks, folder, *, quality, device,
     if quality == 'high' and not silent and not separator_fallback:
         vocal_ident = identity(target_reference, bank, quality='vocal-refine', backend=backend,
                                initial_sha256=hash_array(coefficients))
+        _migrate_cache(cache_root / 'coefficients', vocal_ident, legacy_cache_roots, log)
         vocal_cache = cache_folder(cache_root / 'coefficients', vocal_ident)
         coefficients, keys, refinement = fit_continuous(bank, target_reference,
             vocal_cache, vocal_ident, log, quality='vocal-refine', backend=backend,
@@ -91,3 +96,22 @@ def _fit_release_audio(audio, media_ticks, folder, *, quality, device,
                   quality_lineage='original K3 five-stage then vocal-priority 120-iteration refinement' if quality == 'high' else 'original sparse block K3 plus 12-iteration refinement',
                   arbitrary_media_listening_verified=False)
     return values, lanes, tracks, report, preflight
+
+
+def _migrate_cache(target_root, ident, legacy_roots, log):
+    """Copy a validated identity-addressed checkpoint from the old media-local cache."""
+    key = hashlib.sha256(json.dumps(ident, sort_keys=True).encode()).hexdigest()
+    target = Path(target_root) / key
+    if target.exists():
+        return False
+    for root in legacy_roots or ():
+        source = Path(root) / 'coefficients' / key
+        if source.is_dir():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                shutil.copytree(source, target, dirs_exist_ok=True)
+            except FileExistsError:
+                pass
+            log('迁移旧音频拟合缓存，正在校验身份与完整性')
+            return True
+    return False

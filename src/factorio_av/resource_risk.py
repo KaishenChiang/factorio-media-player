@@ -7,13 +7,10 @@ change observed behavior. Warnings never lower quality or block conversion.
 from __future__ import annotations
 import ctypes,json
 from pathlib import Path
+import tempfile
 
 MB=1_000_000
-TIERS=(
- ('notice',dict(txt_bytes=10*MB,uncompressed_json_bytes=128*MB,entities=25_000)),
- ('high',dict(txt_bytes=50*MB,uncompressed_json_bytes=512*MB,entities=100_000)),
- ('very_high',dict(txt_bytes=100*MB,uncompressed_json_bytes=1024*MB,entities=250_000)),
-)
+ROM_WARNING_BYTES=100*MB
 
 def available_memory_bytes():
     class Status(ctypes.Structure):
@@ -26,10 +23,9 @@ def available_memory_bytes():
 
 def assess_resources(metrics,*,available_bytes=None):
     numbers={k:int(metrics.get(k,0)) for k in ['txt_bytes','uncompressed_json_bytes','entities','wires','rom_output_items']}
-    level='normal';triggers=[]
-    for tier,limits in TIERS:
-        hit=[dict(metric=k,value=numbers[k],threshold=v) for k,v in limits.items() if numbers[k]>=v]
-        if hit:level=tier;triggers=hit
+    level='warning' if numbers['txt_bytes']>ROM_WARNING_BYTES else 'normal'
+    triggers=([dict(metric='txt_bytes',value=numbers['txt_bytes'],threshold=ROM_WARNING_BYTES)]
+              if level=='warning' else [])
     raw=numbers['uncompressed_json_bytes']
     # 13s local clean-import peaks were about 0.3--0.5GB + 4--6x raw
     # JSON. Widen the upper envelope and label the long-file extrapolation.
@@ -37,16 +33,11 @@ def assess_resources(metrics,*,available_bytes=None):
     memory_warning=False
     if available_bytes is not None and projected and projected[1]>.6*available_bytes:
         memory_warning=True
-        if level in ('normal','notice'):level='high'
     sentences=[]
     if level!='normal':
-        if numbers['txt_bytes']>=10*MB:sentences.append(f"蓝图TXT {numbers['txt_bytes']/MB:.1f} MB，打开、全选、复制和粘贴可能卡顿。")
-        if raw:sentences.append(f"解压后JSON {raw/MB:.0f} MB，游戏导入还需解析与临时内存。")
-        if numbers['entities']:sentences.append(f"包含{numbers['entities']:,}个实体，建造、存档与播放性能需要独立验证。")
-        if level in ('high','very_high'):sentences.append('属于高风险大型蓝图，可能长时间无响应，内存不足时可能导入失败。')
-        if projected:sentences.append(f"导入进程峰值粗估{projected[0]/1e9:.1f}—{projected[1]/1e9:.1f} GB，按本机短片经验外推，并非内存保证。")
-        if memory_warning:sentences.append('当前可用物理内存相对估计导入需求偏少，风险升高。')
-        sentences.append('建议关闭不需要的应用并先保存游戏。转换器不会自动降低画质或阻止生成。')
+        sentences.append(f"蓝图TXT约 {numbers['txt_bytes']/MB:.1f} MB，超过100 MB提示线。复制和游戏导入可能明显卡顿，但仍可能成功导入并播放。")
+        if memory_warning:sentences.append('本机当前可用内存偏少，实际导入等待可能更长。')
+        sentences.append('该提示不是游戏限制，也不代表一定会导入失败。转换器不会自动降低画质。')
     return dict(level=level,metrics=numbers,triggers=triggers,available_memory_bytes=available_bytes,projected_import_peak_bytes=projected,memory_pressure_warning=memory_warning,message='\n'.join(sentences),engine_limit=False,thresholds_provisional=True,calibration='Factorio 2.1.25 / six 13-second headless samples, GUI clipboard and full-file limits unverified')
 
 def report_for_folder(folder):
@@ -79,4 +70,51 @@ def estimate_video_resources(frames,*,color='rgb555',deadband=None):
     metrics=dict(txt_bytes=outputs*12+readers*80,uncompressed_json_bytes=outputs*160+readers*700+width*height*200,entities=readers+width*height+math.ceil(height/4)*36+width+80,rom_output_items=outputs,wires=0)
     risk=assess_resources(metrics,available_bytes=available_memory_bytes())
     risk.update(estimated=True,video_only=True,audio_excluded=True,video_rom_readers=readers,color=color,temporal_deadband=deadband,description=f'{color.upper()} delta output-item counts are exact, bytes/entity overhead are provisional estimates before audio fitting')
+    return risk
+
+
+def estimate_video_file(info, resolution, *, color='rgb555', sample_seconds=2.0):
+    """Quick, content-aware ROM estimate from three short, separated samples.
+
+    This is deliberately a preflight estimate. It decodes at most six seconds
+    of video, applies the production J3 processing, then scales sampled ROM
+    output by duration. The final size still depends on the complete footage.
+    """
+    import numpy as np
+    from .converter_profile import process_picture, video_encoding
+    from .media_input import decode
+
+    duration = float(info.duration)
+    if duration <= sample_seconds * 3:
+        windows = [(0.0, duration)]
+    else:
+        span = sample_seconds
+        windows = [(0.0, span), ((duration - span) / 2, span), (duration - span, span)]
+    chunks = []
+    decoded_seconds = 0.0
+    with tempfile.TemporaryDirectory(prefix='fmp-rom-preflight-') as temporary:
+        for index, window in enumerate(windows):
+            raw, _, count, _ = decode(info, 'video', resolution,
+                Path(temporary) / str(index), window=window)
+            if raw is None or not count:
+                continue
+            chunks.append(process_picture(raw))
+            decoded_seconds += len(raw) / 30.0
+    if not chunks or decoded_seconds <= 0:
+        raise ValueError('无法抽取视频画面进行ROM预估。')
+    frames = np.concatenate(chunks, axis=0)
+    _, profile = video_encoding(color)
+    sampled = estimate_video_resources(frames, color=color,
+                                       deadband=profile['temporal_deadband'])
+    values = dict(sampled['metrics'])
+    scale = max(1.0, duration / decoded_seconds)
+    values['rom_output_items'] = int(round(values['rom_output_items'] * scale))
+    values['txt_bytes'] = int(round(values['txt_bytes'] * scale))
+    values['uncompressed_json_bytes'] = int(round(values['uncompressed_json_bytes'] * scale))
+    values['entities'] = int(round(values['entities'] * scale))
+    risk = assess_resources(values, available_bytes=available_memory_bytes())
+    risk.update(estimated=True, sampled=True, sample_seconds=decoded_seconds,
+                duration_seconds=duration, video_only=True, audio_excluded=True,
+                color=color, estimate_method='three distributed samples scaled by duration')
+    risk['message'] = ''
     return risk

@@ -218,25 +218,31 @@ def joint_refine_cuda(bank, audio, seed, depth=8, iterations=24, smooth=.002,
             # norm test over it is identical to the CPU exclusion condition.
             mask[context::3,cp.asnumpy(cp.sum(matrix*matrix,axis=0))<1e-12]=False
         if gain_limits is not None:mask&=gain_limits>=.01;seed=np.minimum(seed,gain_limits)
+        energies=np.array([max(float(np.mean(atom['audio'][:8*TICK]**2)),1e-5) for atom in bank],dtype=np.float32)
+        weights=np.sqrt(energies/max(float(np.mean(energies)),1e-8))
         positions=np.flatnonzero(mask);initial=seed.copy();initial[mask&(initial==0)]=.001
+        device_positions=cp.asarray(positions,dtype=cp.int64)
+        coefficient_device=cp.zeros(seed.shape,dtype=cp.float32)
+        weights_device=cp.asarray(weights,dtype=cp.float32)
+        envelope_scale=max(float(np.sum(np.sqrt(np.sum(env**2,axis=1)+1e-8)*weights)),1e-6)
         qenv=envelopes(initial,samples,depth);copies=np.ceil(np.max(qenv,axis=1)).astype(int)
         qenv[:,0]=np.maximum(qenv[:,0],np.maximum(copies,group)*.01)
         initial=from_envelopes(qenv)
         e=np.zeros_like(qenv);e[:,0]=np.maximum(copies,group)*.01;lower=from_envelopes(e)
         if gain_limits is not None:lower=np.minimum(lower,gain_limits)
-        energies=np.array([max(float(np.mean(atom['audio'][:8*TICK]**2)),1e-5) for atom in bank],dtype=np.float32)
-        weights=np.sqrt(energies/max(float(np.mean(energies)),1e-8))
         norm=max(float(np.sum(seed**2*np.tile(weights**2,depth))),1e-6)
         def objective(values):
             nonlocal calls
-            coefficients=np.zeros_like(seed);coefficients.flat[positions]=values
-            outputs=operator.forward_device(coefficients)
+            coefficient_device.fill(0)
+            coefficient_device.ravel()[device_positions]=cp.asarray(values,dtype=cp.float32)
+            outputs=operator.forward_device(coefficient_device)
             waves=cp.stack([outputs[int(p)] for p in PHASES])
             l1,g1=stfts[(1024,256)].device(waves)
             l2,g2=stfts[(4096,1024)].device(waves)
-            loss=float(((l1+l2*.5)/3).get())
+            loss_device=(l1+l2*.5)/3
+            extra_loss=0.
             grads={int(p):(g1[i]+g2[i]*.5)/3 for i,p in enumerate(PHASES)}
-            gradient=operator.backward_device(grads).get()
+            gradient=operator.backward_device(grads)
             if residual_flux_weight:
                 # Match the CPU residual-flux objective exactly. The accepted
                 # K3 profile leaves this optional term disabled.
@@ -245,25 +251,35 @@ def joint_refine_cuda(bank, audio, seed, depth=8, iterations=24, smooth=.002,
                     residual = wave - audio
                     delta_r = residual[1:] - residual[:-1]
                     scale_r = max(float(np.mean(audio ** 2)), 1e-8)
-                    loss += residual_flux_weight * float(np.mean(delta_r ** 2)) / scale_r
+                    extra_loss += residual_flux_weight * float(np.mean(delta_r ** 2)) / scale_r
                     rg = np.zeros_like(residual)
                     rg[:-1] -= 2 * residual_flux_weight * delta_r / (len(delta_r) * scale_r)
                     rg[1:] += 2 * residual_flux_weight * delta_r / (len(delta_r) * scale_r)
                     flux_grads = {p: np.zeros_like(w) for p, w in host_outputs.items()}
                     flux_grads[phase] = rg
-                    gradient += operator.backward(flux_grads)
-            ev=envelopes(coefficients,samples,depth);eg=np.zeros_like(ev)
-            delta=ev[:,1:]-ev[:,:-1];loss+=smooth*float(np.sum(delta**2*weights**2))/norm
-            d=2*smooth*delta*weights**2/norm;eg[:,1:]+=d;eg[:,:-1]-=d
+                    gradient += cp.asarray(operator.backward(flux_grads),dtype=cp.float32)
+            coefficient_ages=coefficient_device.reshape(ticks,depth,samples)
+            ev=cp.empty((ticks,depth,samples),dtype=cp.float32)
+            for age in range(depth):ev[:ticks-age,age]=coefficient_ages[age:,age]
+            eg=cp.zeros_like(ev)
+            delta=ev[:,1:]-ev[:,:-1];loss_device+=smooth*cp.sum(delta**2*weights_device**2)/norm
+            d=2*smooth*delta*weights_device**2/norm;eg[:,1:]+=d;eg[:,:-1]-=d
             if edge_weight:
-                loss+=edge_weight*float(np.sum((ev[:,0]**2+ev[:,-1]**2)*weights**2))/norm
-                eg[:,0]+=2*edge_weight*ev[:,0]*weights**2/norm;eg[:,-1]+=2*edge_weight*ev[:,-1]*weights**2/norm
-            lengths=np.sqrt(np.sum(ev**2,axis=1)+1e-8)
-            scale=max(float(np.sum(np.sqrt(np.sum(env**2,axis=1)+1e-8)*weights)),1e-6)
-            loss+=group_penalty*float(np.sum(lengths*weights))/scale
-            eg+=group_penalty*ev/lengths[:,None,:]*weights/scale
-            gradient+=from_envelopes(eg);calls+=1;history.append(float(loss))
-            return loss,gradient.flat[positions].astype(float)
+                loss_device+=edge_weight*cp.sum((ev[:,0]**2+ev[:,-1]**2)*weights_device**2)/norm
+                eg[:,0]+=2*edge_weight*ev[:,0]*weights_device**2/norm;eg[:,-1]+=2*edge_weight*ev[:,-1]*weights_device**2/norm
+            lengths=cp.sqrt(cp.sum(ev**2,axis=1)+1e-8)
+            loss_device+=group_penalty*cp.sum(lengths*weights_device)/envelope_scale
+            eg+=group_penalty*ev/lengths[:,None,:]*weights_device/envelope_scale
+            regularization_gradient=cp.zeros_like(coefficient_ages)
+            for age in range(depth):regularization_gradient[age:,age]=eg[:ticks-age,age]
+            gradient+=regularization_gradient.reshape(seed.shape)
+            # L-BFGS-B only consumes active support entries. Return its loss
+            # and compact gradient together to avoid separate CUDA syncs.
+            packed=cp.concatenate(((loss_device+extra_loss).reshape(1).astype(cp.float32),
+                                   gradient.ravel()[device_positions]))
+            host=packed.get()
+            loss=float(host[0]);calls+=1;history.append(loss)
+            return loss,host[1:].astype(float)
         values=initial.flat[positions].astype(float);upper=np.inf if maximum_gain is None else maximum_gain
         if gain_limits is not None:upper=np.minimum(gain_limits.flat[positions],upper)
         values=np.minimum(values,upper)

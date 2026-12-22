@@ -110,8 +110,8 @@ def gui_self_check(output):
         app.apply_progress(dict(stage='audio_baseline', overall_fraction=.37,
                                 total_seconds_range=[240, 420], elapsed_seconds=60,
                                 estimate_scope='full_conversion'))
-        assert '总预计耗时' in app.eta.cget('text')
-        assert '预计剩余' in app.remaining.cget('text')
+        assert app.eta.cget('text') == app.t('unknown_eta')
+        assert not app.remaining.grid_info()
         assert app.progress['value'] == 37
         app.set_busy(False)
         root.attributes('-alpha', 0)

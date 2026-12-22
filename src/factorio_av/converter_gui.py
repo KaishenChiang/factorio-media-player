@@ -11,7 +11,7 @@ from tkinter.scrolledtext import ScrolledText
 
 from .converter_profile import PROFILE
 from .desktop_jobs import DesktopJob
-from .desktop_runtime import config_path, read_config, save_config
+from .desktop_runtime import config_path, read_config, save_config, resource_path
 from .desktop_i18n import translate
 from .media_input import MediaInfo, compatible_contents
 from .product import NAME, VERSION
@@ -35,6 +35,14 @@ def human_duration(seconds, language='zh'):
     if language=='en':
         return f'{value//3600}h {value//60%60:02d}m {value%60:02d}s' if value>=3600 else f'{value//60}m {value%60:02d}s'
     return f'{value//3600}小时{value//60%60:02d}分{value%60:02d}秒' if value>=3600 else f'{value//60}分{value%60:02d}秒'
+
+
+def compact_duration(seconds, language='zh'):
+    value=max(0,int(seconds))
+    if value>=3600:
+        hours,minutes=value//3600,value//60%60
+        return f'{hours}h {minutes:02d}m' if language=='en' else f'{hours}小时{minutes:02d}分'
+    return human_duration(value,language)
 
 
 def resource_summary(report, estimated=False, language='zh'):
@@ -146,6 +154,7 @@ class ConverterApp:
         self.status_key='idle';self.status_values={};self.resource_report=None;self.done_seconds=None
         self.eta_range=None;self.eta_scope='stage';self.eta_received=None
         self.total_estimate=None;self.total_estimate_received=None;self.total_estimate_elapsed=0.
+        self.pending_conversion=None;self.pending_time_estimate=None
         self.finished_elapsed=None
         self.progress_value=0.;self._wheel_active=False;self.poll_id=None;self.environment_timer=None;self.eta_stage=None
         preferred='zh'
@@ -157,6 +166,12 @@ class ConverterApp:
         self.color=tk.StringVar(value=PROFILE['default_video_color'])
         self.quality=tk.StringVar(value='high');self.device=tk.StringVar(value='auto')
         self.root.title(NAME)
+        icon = resource_path('assets', 'factorio-media-player.ico')
+        if icon.is_file():
+            try:
+                self.root.iconbitmap(str(icon))
+                self.root.iconbitmap(default=str(icon))
+            except tk.TclError:pass
         self.root.geometry('740x650');self.root.minsize(580,430);self.root.resizable(True,True)
         self.root.configure(background='#ffffff')
         self.available_fonts=set(tkfont.families(root))
@@ -324,6 +339,11 @@ class ConverterApp:
         self.status.configure(text=self.t(self.status_key,**values))
     def render_resources(self):
         text=resource_summary(*self.resource_report,language=self.language.get()) if self.resource_report else ''
+        risk=(self.resource_report[0].get('video_preflight_risk') if self.resource_report[1]
+              else self.resource_report[0].get('resource_risk')) if self.resource_report else None
+        is_warning=bool(risk and risk.get('level')=='warning')
+        if is_warning:text += '\n'+self.t('risk')
+        self.resources.configure(foreground='#b42318' if is_warning else '#68717b')
         self.resources.configure(text=text)
         self.resources.grid() if text else self.resources.grid_remove()
     def render_time(self):
@@ -331,21 +351,15 @@ class ConverterApp:
         elapsed=(time.monotonic()-self.started_at if self.busy else self.finished_elapsed) if self.started_at else 0
         elapsed=elapsed or 0
         self.elapsed.configure(text=self.t('elapsed',time=human_duration(elapsed,self.language.get())) if self.started_at else '')
-        if self.total_estimate and self.busy and self.job_action=='convert':
-            low,high=self.total_estimate
-            measured=self.total_estimate_elapsed+max(0,time.monotonic()-(self.total_estimate_received or time.monotonic()))
-            if measured>high:
-                # Keep uncertainty visible during a slow stage without
-                # presenting a zero-second countdown before completion.
-                high=measured+max(10.,measured*.25)
-            self.eta.configure(text=self.t('total_eta',low=human_duration(max(low,measured),self.language.get()),high=human_duration(max(high,measured),self.language.get())))
-            left,right=max(0,low-measured),max(0,high-measured)
-            self.remaining.configure(text=self.t('remaining_eta',low=human_duration(left,self.language.get()),high=human_duration(right,self.language.get())))
+        if self.eta_range and self.busy and self.job_action=='convert':
+            estimate=max(0.,sum(self.eta_range)/2-max(0.,time.monotonic()-(self.eta_received or time.monotonic())))
+            self.eta.configure(text=self.t('remaining_eta',time=human_duration(estimate,self.language.get())))
+            self.remaining.configure(text=self.t('estimate_hint'))
             self.remaining.grid()
         else:
-            self.eta.configure(text=self.t('total_waiting') if self.busy and self.job_action=='convert' else '')
+            self.eta.configure(text=self.t('unknown_eta') if self.busy and self.job_action=='convert' else '')
             self.remaining.grid_remove()
-        self.progress_label.configure(text=f'{self.progress_value*100:.0f}%' if self.busy and self.job_action=='convert' else ('100%' if self.last_blueprint else ''))
+        self.progress_label.configure(text=self.t('estimated_progress',percent=f'{self.progress_value*100:.0f}') if self.busy and self.job_action=='convert' else ('100%' if self.last_blueprint else ''))
 
     def append_log(self,text):
         self.log_lines.append(time.strftime('%H:%M:%S')+'  '+str(text))
@@ -395,15 +409,16 @@ class ConverterApp:
         if not Path(self.source.get()).is_file():messagebox.showinfo(self.t('notice'),self.t('select_file'),parent=self.root);return
         self.output.set(str(Path(self.source.get()).parent));self.render_output()
         self.last_blueprint=None;self.last_result=None;self.resource_report=None;self.render_resources()
-        self.launch_job(dict(action='convert',input_file=self.source.get(),output_dir=self.output.get(),export_txt=True,
-            content=self.content.get(),resolution=self.resolution.get(),color=self.color.get(),audio_quality=self.quality.get(),audio_device=self.device.get()))
+        self.pending_time_estimate=None
+        if self.content.get()!='video' and self.quality.get()=='high' and self.info and self.info.audio:
+            # Historical cold CPU runs suggest roughly 25x media duration.
+            self.pending_time_estimate=self.info.duration*25
+        self.pending_conversion=dict(action='convert',input_file=self.source.get(),output_dir=self.output.get(),export_txt=True,
+            content=self.content.get(),resolution=self.resolution.get(),color=self.color.get(),audio_quality=self.quality.get(),audio_device=self.device.get(),risk_confirmed=True)
+        self.launch_job(dict(action='preflight',input_file=self.source.get(),content=self.content.get(),
+            resolution=self.resolution.get(),color=self.color.get()))
 
     def apply_progress(self,event):
-        total=event.get('total_seconds_range')
-        if total is not None and len(total)==2:
-            self.total_estimate=total
-            self.total_estimate_received=time.monotonic()
-            self.total_estimate_elapsed=float(event.get('elapsed_seconds',time.monotonic()-(self.started_at or time.monotonic())))
         fraction=event.get('overall_fraction')
         if fraction is not None:
             self.progress_value=max(self.progress_value,min(.99,max(0.,float(fraction))))
@@ -412,7 +427,10 @@ class ConverterApp:
         if event.get('stage')!=self.eta_stage:
             self.eta_range=None;self.eta_stage=event.get('stage')
         if eta is not None:
-            self.eta_range=eta;self.eta_scope=event.get('eta_scope','stage');self.eta_received=time.monotonic()
+            # Show one rolling estimate. A range made from generic multipliers
+            # looked more precise than the measured data justified.
+            midpoint=max(0.,sum(float(value) for value in eta)/2)
+            self.eta_range=[midpoint,midpoint];self.eta_scope=event.get('eta_scope','stage');self.eta_received=time.monotonic()
         stage=event.get('stage')
         mapping={'environment':'checking','picture':'preparing','audio_baseline':'fitting','audio_vocal':'vocal','audio_fast':'fitting','audio_export':'exporting','txt_export':'export_txt','decode':'preparing','prepare':'preparing','separation':'separating','baseline':'fitting','fit':'fitting','quality':'quality_stage','vocal-refine':'vocal','vocal_refinement':'vocal','blueprint':'building','export':'exporting','export_txt':'export_txt','seed':'seed','quality_stage':'quality_stage','budget128':'budget128','calm_hq':'calm_hq','calm176':'calm176','k3':'k3','vocal':'vocal','building':'building','preparing':'preparing','fitting':'fitting','separating':'separating','exporting':'exporting','checking':'checking'}
         if stage:self.set_status(mapping.get(stage,'fitting'))
@@ -436,8 +454,19 @@ class ConverterApp:
         if event.get('log_file'):self.last_log=Path(event['log_file'])
         if kind in ('progress','detail','device','started'):self.apply_progress(event)
         if kind=='prepared':
-            self.resource_report=(event['report'],True);self.render_resources();self.set_status('fitting' if self.content.get()!='video' else 'building')
+            self.set_status('fitting' if self.content.get()!='video' else 'building')
+            self.apply_progress(event)
             self.progress_value=max(self.progress_value,.18);self.progress.configure(value=self.progress_value*100)
+        if kind=='risk_gate':
+            report=event.get('report') or {};metrics=report.get('metrics') or {}
+            detail=self.t('rom_warning_short',size=f'{metrics.get("txt_bytes",0)/1e6:.0f}')
+            accepted=self.risk_dialog(self.t('rom_risk_title'),detail)
+            if accepted:
+                Path(event['confirmation_file']).touch()
+            else:
+                self.stop_button.configure(state='disabled')
+                self.set_status('stopping')
+                if self.job:self.job.cancel()
         if kind=='warning':
             self.notices.add(text);self.resources.configure(text=self.t('risk'))
         if kind not in ('done','error','cancelled'):return
@@ -450,6 +479,20 @@ class ConverterApp:
                 self.mode.set_enabled(True,allowed);self.mode_changed();self.render_detail();self.set_status('idle')
                 self.progress.configure(value=0);self.started_at=None
             elif action=='environment':return
+            elif action=='preflight':
+                report=event.get('report') or {};risk=report.get('risk') or {}
+                warnings=[]
+                if risk.get('level')=='warning':
+                    size=(risk.get('metrics') or {}).get('txt_bytes',0)/1e6
+                    warnings.append(self.t('rom_warning_short',size=f'{size:.0f}'))
+                estimate=self.pending_time_estimate
+                if estimate is not None and estimate>=3600:
+                    warnings.append(self.t('time_warning_short',time=compact_duration(estimate,self.language.get())))
+                if warnings and not self.risk_dialog(self.t('generation_risk_title'),'\n'.join(warnings)):
+                    self.pending_conversion=None;self.set_status('idle');self.started_at=None;self.render_time();return
+                request=self.pending_conversion;self.pending_conversion=None
+                if request:self.launch_job(request)
+                return
             else:
                 self.last_blueprint=Path(event['blueprint']);self.last_result=self.last_blueprint.parent
                 self.resource_report=(event['report'],False);self.render_resources()
@@ -463,6 +506,29 @@ class ConverterApp:
             messagebox.showerror(self.t('error'),self.t('error_hint'),parent=self.root)
         else:self.set_status('cancelled')
         self.render_time()
+
+    def risk_dialog(self,title,body):
+        window=tk.Toplevel(self.root);window.title(title);window.transient(self.root);window.grab_set()
+        window.resizable(True,False);window.configure(background='#ffffff')
+        shell=ttk.Frame(window,padding=20);shell.pack(fill='both',expand=True)
+        ttk.Label(shell,text=title,font='FMPSection',foreground='#262c33',wraplength=480).grid(row=0,column=0,sticky='w')
+        ttk.Label(shell,text=body,wraplength=500,justify='left').grid(row=1,column=0,sticky='w',pady=(12,16))
+        controls=ttk.Frame(shell);controls.grid(row=2,column=0,sticky='e')
+        result={'continue':False}
+        def finish(value):
+            result['continue']=value
+            try:window.grab_release()
+            except tk.TclError:pass
+            window.destroy()
+        ttk.Button(controls,text=self.t('cancel'),command=lambda:finish(False)).pack(side='right')
+        ttk.Button(controls,text=self.t('continue_anyway'),command=lambda:finish(True),style='Primary.TButton').pack(side='right',padx=(0,8))
+        window.protocol('WM_DELETE_WINDOW',lambda:finish(False))
+        window.update_idletasks()
+        x=self.root.winfo_rootx()+(self.root.winfo_width()-window.winfo_width())//2
+        y=self.root.winfo_rooty()+(self.root.winfo_height()-window.winfo_height())//2
+        window.geometry(f'+{max(0,x)}+{max(0,y)}')
+        self.root.wait_window(window)
+        return result['continue']
 
     def poll(self):
         try:
@@ -493,7 +559,7 @@ class ConverterApp:
     def copy_blueprint(self):
         if not self.last_blueprint:return
         size=self.last_blueprint.stat().st_size
-        if size>10_000_000 and not messagebox.askyesno(self.t('notice'),self.t('copy_large',size=f'{size/1e6:.1f}'),parent=self.root):return
+        if size>100_000_000 and not messagebox.askyesno(self.t('notice'),self.t('copy_large',size=f'{size/1e6:.1f}'),parent=self.root):return
         try:
             self.root.clipboard_clear();self.root.clipboard_append(self.last_blueprint.read_text(encoding='utf8'));self.set_status('copied')
         except (OSError,tk.TclError) as exc:self.append_log(str(exc));messagebox.showerror(self.t('error'),str(exc),parent=self.root)
