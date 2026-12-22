@@ -6,7 +6,7 @@ Convert local video and audio into playable vanilla Factorio circuit blueprints.
 
 ## Download and use
 
-**For direct use, download the [Windows package](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.1/factorio-media-player-1.0.1-windows.zip)**, extract the full folder, and double-click `factorio-media-player.exe`.
+**For direct use, download the [Windows package](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.2/factorio-media-player-1.0.2-windows.zip)**, extract the full folder, and double-click `factorio-media-player.exe`.
 
 GitHub's automatic `Source code (zip)` is for developers and does not include a ready-to-run EXE. For direct use, download the Windows package above.
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2 — 2026-12-22
+
+- Fix ROM preflight handling of resolution choices in the desktop interface.
+- Accept and validate both product resolution IDs and explicit width-height pairs.
+- Close sampled video frame mappings before Windows removes preflight files.
+
 ## 1.0.1 — 2026-12-22
 
 - Show compact ROM and fitting-time warnings before full conversion begins.

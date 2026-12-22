@@ -81,8 +81,19 @@ def estimate_video_file(info, resolution, *, color='rgb555', sample_seconds=2.0)
     output by duration. The final size still depends on the complete footage.
     """
     import numpy as np
-    from .converter_profile import process_picture, video_encoding
+    from .converter_profile import RESOLUTIONS, process_picture, video_encoding
     from .media_input import decode
+
+    if isinstance(resolution, str):
+        try:
+            resolution = RESOLUTIONS[resolution]
+        except KeyError as exc:
+            raise ValueError('不支持的预估分辨率：' + resolution) from exc
+    elif (not isinstance(resolution, (tuple, list)) or len(resolution) != 2
+          or any(not isinstance(value, int) for value in resolution)):
+        raise ValueError('ROM预估分辨率必须是支持的选项或宽高整数对。')
+    else:
+        resolution = tuple(resolution)
 
     duration = float(info.duration)
     if duration <= sample_seconds * 3:
@@ -98,8 +109,15 @@ def estimate_video_file(info, resolution, *, color='rgb555', sample_seconds=2.0)
                 Path(temporary) / str(index), window=window)
             if raw is None or not count:
                 continue
-            chunks.append(process_picture(raw))
-            decoded_seconds += len(raw) / 30.0
+            try:
+                chunks.append(process_picture(raw))
+                decoded_seconds += len(raw) / 30.0
+            finally:
+                # FFmpeg frames are returned as a read-only memmap. Windows
+                # cannot remove its backing source.rgb until that handle closes.
+                mapping = getattr(raw, '_mmap', None)
+                if mapping is not None:
+                    mapping.close()
     if not chunks or decoded_seconds <= 0:
         raise ValueError('无法抽取视频画面进行ROM预估。')
     frames = np.concatenate(chunks, axis=0)

@@ -6,7 +6,7 @@
 
 ## 下载与使用
 
-**直接使用请下载[Windows程序包](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.1/factorio-media-player-1.0.1-windows.zip)**，解压完整文件夹后双击 `factorio-media-player.exe`。
+**直接使用请下载[Windows程序包](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.2/factorio-media-player-1.0.2-windows.zip)**，解压完整文件夹后双击 `factorio-media-player.exe`。
 
 GitHub 自动提供的 `Source code (zip)` 是供开发者查看和构建的源码，不含可直接运行的 EXE。普通用户请下载上方 Windows 程序包。
 

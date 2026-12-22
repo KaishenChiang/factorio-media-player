@@ -26,6 +26,33 @@ class ResourceRiskTests(unittest.TestCase):
   self.assertEqual(report['sample_seconds'],6.)
   self.assertEqual(report['duration_seconds'],30.)
 
+ def test_file_preflight_accepts_product_resolution_string(self):
+  import numpy as np
+  from unittest.mock import patch
+  from factorio_av.media_input import MediaInfo
+  from factorio_av.resource_risk import estimate_video_file
+  info=MediaInfo('sample.mp4',3,True,False,1920,1080)
+  frame=np.zeros((90,90,160,3),dtype=np.uint8)
+  with patch('factorio_av.media_input.decode',return_value=(frame,None,90,{})) as decode:
+   report=estimate_video_file(info,'160x90',color='rgb555')
+  self.assertTrue(report['estimated'])
+  self.assertEqual(decode.call_args.args[2],(160,90))
+
+ def test_file_preflight_closes_decoded_memmap_before_temp_cleanup(self):
+  import numpy as np
+  from unittest.mock import patch
+  from factorio_av.media_input import MediaInfo
+  from factorio_av.resource_risk import estimate_video_file
+  info=MediaInfo('sample.mp4',3,True,False,1920,1080)
+  with tempfile.TemporaryDirectory() as directory:
+   backing=Path(directory)/'source.rgb'
+   frames=np.memmap(backing,mode='w+',dtype=np.uint8,shape=(90,90,160,3))
+   frames[:]=0;frames.flush()
+   with patch('factorio_av.media_input.decode',return_value=(frames,None,90,{})):
+    report=estimate_video_file(info,'160x90',color='rgb555')
+   self.assertTrue(report['estimated'])
+   backing.unlink()
+
  def test_warning_is_advisory_and_not_automatic_engine_limit(self):
   r=assess_resources(dict(txt_bytes=100*MB+1,uncompressed_json_bytes=1024*MB,entities=300000))
   self.assertFalse(r['engine_limit']);self.assertTrue(r['thresholds_provisional']);self.assertIn('不会自动降低画质',r['message'])
