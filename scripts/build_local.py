@@ -24,10 +24,14 @@ from factorio_av.product import NAME, LOCAL_VERSION
 VERSION = LOCAL_VERSION
 
 
-def include_source(source, destination):
+def include_source(source, destination, *, module_names=None, include_lua=True):
     destination.mkdir(parents=True, exist_ok=True)
     for path in source.rglob('*'):
         if '__pycache__' in path.parts or path.suffix not in ('.py', '.json', '.lua'):
+            continue
+        if path.suffix == '.lua' and not include_lua:
+            continue
+        if path.suffix == '.py' and module_names is not None and path.stem not in module_names:
             continue
         target = destination / path.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -145,10 +149,13 @@ def main():
         raise ValueError('Build output already contains files. Choose a fresh output directory to preserve the prior build.')
     work = (args.work_root or ROOT / 'work' / 'converter' / ('build_' + VERSION)).resolve()
     work.mkdir(parents=True, exist_ok=True)
+    from check_release import runtime_modules
+    runtime_module_names = runtime_modules(ROOT)
     # Each build gets a fresh source stage, so deleted/renamed Python modules
     # from an earlier build cannot accidentally remain in the next package.
     source_stage = work / ('source_data_' + str(time.time_ns()))
-    include_source(PACKAGE, source_stage / 'factorio_av')
+    include_source(PACKAGE, source_stage / 'factorio_av',
+                   module_names=runtime_module_names, include_lua=False)
     command = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean',
                '--onedir', '--windowed', '--name', NAME,
                '--manifest', str(ROOT / 'scripts' / 'factorio-media-player.manifest'),
@@ -170,7 +177,8 @@ def main():
     built = work / 'dist' / NAME
     output.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(built, output, dirs_exist_ok=True)
-    include_source(PACKAGE, output / 'python_src' / 'factorio_av')
+    include_source(PACKAGE, output / 'python_src' / 'factorio_av',
+                   module_names=runtime_module_names, include_lua=False)
     ffmpeg_bundle = bundle_ffmpeg(args.ffmpeg, output) if args.ffmpeg else None
     local_config = args.private_runtime is not None
     config = {}
@@ -189,7 +197,8 @@ def main():
         if args.public_release else
         '视频ROM使用RGB色彩量化、两帧打包和帧间差分，再压缩蓝图字符串。\n'
     )
-    package_heading = NAME + (' 1.0.0 Windows release / Windows发行版' if args.public_release else ' 本地试用版 / Local trial')
+    package_heading = (f'{NAME} {VERSION} Windows release / Windows发行版' if args.public_release
+                       else NAME + ' 本地试用版 / Local trial')
     readme = (
         package_heading + '\n\n'
         '双击' + NAME + '.exe启动。请保留整个文件夹，不能只复制exe。\n'
@@ -204,7 +213,7 @@ def main():
         'Video ROM data is quantized, packs two frames per circuit word, stores frame deltas, then compresses the blueprint string.\n' +
         ('FFmpeg is bundled and selected through a relative runtime configuration.\n' if ffmpeg_bundle else
          'FFmpeg is not bundled and must be supplied by the local environment.\n') +
-        ('No user media, game audio samples, or fitting caches are bundled. This package is prepared for the v1.0.0 release.\n'
+        (f'No user media, game audio samples, or fitting caches are bundled. This package is prepared for the v{VERSION} release.\n'
          if args.public_release else
          'No user media, game audio samples, or fitting caches are bundled. This is a local trial, not a public GitHub release.\n')
     )

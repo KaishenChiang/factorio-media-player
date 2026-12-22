@@ -89,6 +89,18 @@ class LocalPackagingTests(unittest.TestCase):
             self.assertEqual(sorted(path.relative_to(destination).as_posix() for path in destination.rglob('*') if path.is_file()),
                              ['control.lua', 'profiles/profile.json', 'worker.py'])
 
+    def test_source_copy_can_filter_research_modules_and_lua_for_public_app(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary);source=root/'source';source.mkdir()
+            (source/'worker.py').write_text('runtime')
+            (source/'research.py').write_text('private experiment')
+            (source/'control.lua').write_text('validation fixture')
+            (source/'profiles').mkdir();(source/'profiles'/'rgb.json').write_text('{}')
+            destination=root/'destination'
+            build_local.include_source(source,destination,module_names={'worker'},include_lua=False)
+            self.assertEqual(sorted(p.relative_to(destination).as_posix() for p in destination.rglob('*') if p.is_file()),
+                             ['profiles/rgb.json','worker.py'])
+
     def test_manifest_allows_python_stdlib_archive_and_rejects_media(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

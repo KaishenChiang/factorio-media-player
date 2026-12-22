@@ -65,5 +65,7 @@ on a local development test.
 - [ ] Upload only reviewed source and artifacts
 - [ ] Verify download contents, checksums and instructions from the published location
 
-No repository creation, push or release publication is performed by the local
-preparation scripts. The project is still in local-trial preparation.
+This is a reusable preparation checklist, not a live release-status page. Its
+checkboxes describe evidence to gather for a candidate and may remain open after
+a publication. Check the GitHub Releases page for published artifacts. Local
+preparation scripts do not push or create releases.

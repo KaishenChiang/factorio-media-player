@@ -6,7 +6,9 @@ Convert local video and audio into playable vanilla Factorio circuit blueprints.
 
 ## Download and use
 
-Download the [Windows package](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.0/factorio-media-player-1.0.0-windows.zip), extract the complete folder, and run `factorio-media-player.exe`.
+**For direct use, download the [Windows package](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.1/factorio-media-player-1.0.1-windows.zip)**, extract the full folder, and double-click `factorio-media-player.exe`.
+
+GitHub's automatic `Source code (zip)` is for developers and does not include a ready-to-run EXE. For direct use, download the Windows package above.
 
 1. Choose a local MP4, video, WAV, or other supported media file.
 2. Select output content, resolution, color depth, audio fitting quality, and fitting device.
@@ -15,7 +17,7 @@ Download the [Windows package](https://github.com/KaishenChiang/factorio-media-p
 5. For the clearest presentation, keep only **Master volume** and **Alert sounds** enabled in the game's audio settings, turn off the other sound categories, and press `Ctrl+Shift+F4` to hide the game interface.
 
 > [!WARNING]
-> High-quality fitting can take a long time. The app shows an estimate before it starts. A local full-length test improved from about 100 minutes to 49 minutes. Actual time varies with hardware and media.
+> High-quality fitting can take a long time. The app shows an estimate before it starts.
 >
 > If estimated blueprint TXT size exceeds 100 MB, copying or importing may stutter. Save the game before importing a large blueprint.
 
@@ -38,6 +40,8 @@ Video processing is fixed at 30 FPS. The video ROM quantizes color to the select
 High-quality fitting follows the accepted K3 lineage. Fast fitting skips optional separation and finishes sooner, with a higher risk of audible noise or transient error. If optional separation software is unavailable, high-quality fitting continues with the high-quality K3 baseline.
 
 GPU acceleration currently supports NVIDIA CUDA only. AMD, Intel, and integrated GPUs are not used by this option. CPU work remains part of fitting and preparation.
+
+In a local full-length test, high-quality fitting improved from about 100 minutes to 49 minutes. Actual time varies with hardware and media.
 
 ## More information and license
 

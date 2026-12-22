@@ -6,7 +6,9 @@
 
 ## 下载与使用
 
-下载[Windows程序包](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.0/factorio-media-player-1.0.0-windows.zip)，解压完整文件夹后运行 `factorio-media-player.exe`。
+**直接使用请下载[Windows程序包](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.1/factorio-media-player-1.0.1-windows.zip)**，解压完整文件夹后双击 `factorio-media-player.exe`。
+
+GitHub 自动提供的 `Source code (zip)` 是供开发者查看和构建的源码，不含可直接运行的 EXE。普通用户请下载上方 Windows 程序包。
 
 1. 选择本地MP4、视频、WAV或其他支持的媒体文件。
 2. 选择输出内容、分辨率、色彩、音频拟合质量和拟合设备。
@@ -15,7 +17,7 @@
 5. 为了获得最佳观感，游戏内音量设置只勾选**整体音量**和**警报音效**，关闭其它音效，并按 `Ctrl+Shift+F4` 隐藏游戏界面。
 
 > [!WARNING]
-> 高质量拟合可能耗时较长，开始前会显示估算时间。本机全片实测从以往约100分钟降至49分钟，实际速度因电脑和素材而异。
+> 高质量拟合可能耗时较长，开始前会显示预计时长。
 >
 > 预计蓝图TXT超过100 MB时，复制或导入游戏可能卡顿。大型蓝图导入前请先保存游戏。
 
@@ -38,6 +40,8 @@
 高质量拟合沿用已验收的K3路线。快速拟合跳过可选分离，速度较快，但出现噪声或瞬态误差的风险更高。缺少可选分离环境时，高质量拟合会继续使用高质量K3基线。
 
 GPU加速目前仅支持NVIDIA CUDA。AMD、Intel和集成显卡不会被此选项调用，拟合准备和部分计算仍由CPU完成。
+
+本机全片高质量拟合从以往约100分钟降至49分钟。实际速度会因电脑和素材而异。
 
 ## 更多说明与许可证
 

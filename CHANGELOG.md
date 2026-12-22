@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1 — 2026-12-22
+
+- Show compact ROM and fitting-time warnings before full conversion begins.
+- Estimate ROM from brief, distributed video samples and keep the estimate advisory.
+- Make the Windows application the clearest download path for first-time users.
+- Reduce the public Windows package's external worker source to the required runtime modules.
+
 ## 1.0.0 — 2026-12-21
 
 - Fall back from zero or invalid SoundFile MP4 duration to the FFmpeg stream banner.
@@ -9,9 +16,7 @@
 - Add English and Simplified Chinese README pages with direct release downloads.
 - Document recommended in-game audio settings for the clearest presentation.
 
-This is the first prepared 1.0.0 release candidate. GitHub publication requires
-the repository remote and release upload step, which are not configured in this
-workspace.
+This was the first public Windows release of factorio-media-player.
 
 ## 0.1.4 — unreleased
 
