@@ -8,7 +8,7 @@
 
 ## 《花鳥風月》演示片段
 
-https://github.com/user-attachments/assets/45cdc880-6947-43ce-badd-40c516371145
+https://github.com/user-attachments/assets/44147f71-6938-4f96-bcc1-34ce876dfedc
 
 ## 下载与使用
 
