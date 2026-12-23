@@ -4,6 +4,12 @@
 
 Convert local video or audio into playable Factorio blueprints. Audio is reconstructed by waveform fitting against native Factorio instrument samples. The supported target is **Factorio 2.1.25 + Space Age DLC**.
 
+## 《花鳥風月》演示片段
+
+60-second in-game recording, including the playback controls and original game audio.
+
+https://github.com/user-attachments/assets/c0521d6e-c500-497c-9cd9-8c2dac19334d
+
 ## Download and use
 
 **For direct use, download the [Windows package](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.3/factorio-media-player-1.0.3-windows.zip)**, extract the full folder, and double-click `factorio-media-player.exe`.

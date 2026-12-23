@@ -6,6 +6,12 @@
 
 适用于 **Factorio 2.1.25 + Space Age DLC**。
 
+## 《花鳥風月》演示片段
+
+60 秒游戏内实录，保留开头的操作展示和游戏原声。
+
+https://github.com/user-attachments/assets/c0521d6e-c500-497c-9cd9-8c2dac19334d
+
 ## 下载与使用
 
 **直接使用请下载[Windows程序包](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.3/factorio-media-player-1.0.3-windows.zip)**，解压完整文件夹后双击 `factorio-media-player.exe`。
