@@ -8,9 +8,9 @@
 
 ## 《花鳥風月》演示片段
 
-60 秒游戏内实录，保留开头的操作展示和游戏原声。
+1 分 25 秒游戏内实录，保留开头的操作展示和游戏原声。
 
-https://github.com/user-attachments/assets/c0521d6e-c500-497c-9cd9-8c2dac19334d
+https://github.com/user-attachments/assets/45cdc880-6947-43ce-badd-40c516371145
 
 ## 下载与使用
 
