@@ -25,7 +25,9 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[quality]"
 ```
 
-GPU加速目前只支持NVIDIA CUDA，只影响转换阶段，游戏内播放不需要GPU。AMD、Intel和集成显卡不会被调用。CUDA运行库较大，是可选安装。缺少兼容CUDA依赖时，`auto`回退CPU，明确选`cuda`则会报告缺少组件。
+GPU加速只适用于兼容的NVIDIA显卡和驱动，只影响转换阶段，游戏内播放不需要GPU。AMD、Intel和集成显卡不受支持。GPU拟合需要匹配的可选CuPy和CUDA环境。Windows发行包不内置这些较大的依赖。图形界面默认选择GPU加速，在解码前检查可用环境，失败时说明原因并询问是否切换为仅CPU。命令行默认同样选择CUDA，环境不可用时会明确报错，可用`--audio-device cpu`重新运行。
+
+标准Windows独立程序包没有内置CuPy。v1.0.3会自动检查与程序同为Python 3.12的用户级或系统级Python环境。安装Python 3.12和CuPy后，重启转换器即可重新探测，无需在设置里选择Python。GPU仅支持NVIDIA显卡和兼容驱动。若电脑没有Python 3.12，GPU配置需要先安装Python；CPU拟合无需安装Python。v1.0.3 Windows包已加入该自动探测功能。
 
 CUDA 13环境可额外安装：
 
@@ -33,7 +35,9 @@ CUDA 13环境可额外安装：
 python -m pip install -e ".[cuda13]"
 ```
 
-CUDA 12环境可安装 `.[cuda12]`。自动CPU并行数会在各拟合阶段根据可见CPU逻辑数、当前可用内存和音频块数重新计算。环境变量 `FACTOU_AUDIO_WORKERS` 可设定并行度上限，适合希望限制发热或后台负载的用户。
+CUDA 12环境可安装 `.[cuda12]`。Windows包用户也可在PowerShell运行`py -3.12 -m pip install --user "cupy-cuda13x[ctk]"`，或把CUDA 13包名换成`cupy-cuda12x[ctk]`。只选一个版本。该安装选项会从CuPy/NVIDIA Python包安装需要的CUDA组件，通常无需安装完整系统级CUDA Toolkit，但仍需兼容NVIDIA驱动。自动CPU并行数会在各拟合阶段根据可见CPU逻辑数、当前可用内存和音频块数重新计算。环境变量 `FACTOU_AUDIO_WORKERS` 可设定并行度上限，适合希望限制发热或后台负载的用户。
+
+不要只下载 wheel 文件而不安装。`[ctk]`会通过Python包安装所需CUDA组件。程序会从与其Python 3.12版本匹配的用户安装中加载CuPy。项目本身不分发NVIDIA原生CUDA组件，减少了大型整合包和再分发审查负担。CPU拟合不需要单独安装Python或CUDA。
 
 ## 3. 使用图形界面
 
@@ -45,7 +49,7 @@ CUDA 12环境可安装 `.[cuda12]`。自动CPU并行数会在各拟合阶段根�
 - 分辨率：160×90、128×72 或 96×54
 - 色彩：RGB555、RGB444 或 RGB333
 - 音频质量：高质量或快速
-- 音频设备：自动、CPU 或 CUDA
+- 音频设备：GPU加速（默认）或仅CPU
 
 点击生成。程序会在输入文件所在目录生成蓝图TXT。工作文件和拟合缓存保存在程序旁的 `.factorio-media-player` 文件夹内，用户目录不可写时会改用 Windows 本地应用数据目录。停止任务后，已完成阶段可以继续复用。
 
@@ -64,7 +68,7 @@ $env:PYTHONUTF8 = '1'
   --resolution 160x90 `
   --color rgb555 `
   --audio-quality high `
-  --audio-device auto `
+  --audio-device cuda `
   --output 'output'
 ```
 
@@ -76,7 +80,7 @@ $env:PYTHONUTF8 = '1'
 | `--resolution` | `160x90`、`128x72`、`96x54` | 画面尺寸和电路规模 |
 | `--color` | `rgb555`、`rgb444`、`rgb333` | 色彩精度和蓝图规模 |
 | `--audio-quality` | `high`、`fast` | 音质和转换时间 |
-| `--audio-device` | `auto`、`cpu`、`cuda` | 音频计算设备 |
+| `--audio-device` | `cuda`、`cpu` | 音频计算设备，默认`cuda` |
 | `--output` | 输出目录 | 保存蓝图和转换结果 |
 
 纯视频示例可以把 `--content av` 改为 `--content video`。纯音频输入可以把输入文件改成 WAV，并把 `--content av` 改为 `--content audio`。

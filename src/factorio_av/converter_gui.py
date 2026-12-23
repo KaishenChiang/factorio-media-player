@@ -17,7 +17,7 @@ from .media_input import MediaInfo, compatible_contents
 from .product import NAME, VERSION
 
 AUDIO_QUALITY_NAMES = {'high':'高质量拟合', 'fast':'快速拟合'}
-AUDIO_DEVICE_NAMES = {'auto':'自动选择', 'cuda':'GPU加速', 'cpu':'仅CPU'}
+AUDIO_DEVICE_NAMES = {'cuda':'GPU加速', 'cpu':'仅CPU'}
 
 
 def color_labels(encodings, default=None, language='zh'):
@@ -154,7 +154,7 @@ class ConverterApp:
         self.status_key='idle';self.status_values={};self.resource_report=None;self.done_seconds=None
         self.eta_range=None;self.eta_scope='stage';self.eta_received=None
         self.total_estimate=None;self.total_estimate_received=None;self.total_estimate_elapsed=0.
-        self.pending_conversion=None;self.pending_time_estimate=None
+        self.pending_conversion=None;self.active_conversion_request=None;self.pending_time_estimate=None
         self.finished_elapsed=None
         self.progress_value=0.;self._wheel_active=False;self.poll_id=None;self.environment_timer=None;self.eta_stage=None
         preferred='zh'
@@ -164,9 +164,17 @@ class ConverterApp:
         self.source=tk.StringVar();self.output=tk.StringVar()
         self.content=tk.StringVar(value='av');self.resolution=tk.StringVar(value='160x90')
         self.color=tk.StringVar(value=PROFILE['default_video_color'])
-        self.quality=tk.StringVar(value='high');self.device=tk.StringVar(value='auto')
+        self.quality=tk.StringVar(value='high');self.device=tk.StringVar(value='cuda')
         self.root.title(NAME)
         icon = resource_path('assets', 'factorio-media-player.ico')
+        icon_png = resource_path('assets', 'factorio-media-player.png')
+        self.window_icon = None
+        if icon_png.is_file():
+            try:
+                self.window_icon = tk.PhotoImage(file=str(icon_png))
+                self.root.iconphoto(True, self.window_icon)
+            except tk.TclError:
+                self.window_icon = None
         if icon.is_file():
             try:
                 self.root.iconbitmap(str(icon))
@@ -246,7 +254,7 @@ class ConverterApp:
         self.row_label(self.audio_frame,'quality',0)
         self.qualities=OptionButtons(self.audio_frame,self.quality,('high','fast'));self.qualities.grid(row=0,column=1,sticky='ew')
         self.row_label(self.audio_frame,'acceleration',1)
-        self.devices=OptionButtons(self.audio_frame,self.device,('auto','cuda','cpu'));self.devices.grid(row=1,column=1,sticky='ew',pady=(5,0))
+        self.devices=OptionButtons(self.audio_frame,self.device,('cuda','cpu'));self.devices.grid(row=1,column=1,sticky='ew',pady=(5,0))
         self.audio_note=ttk.Label(self.audio_frame,style='Muted.TLabel',wraplength=640);self.audio_note.grid(row=2,column=0,columnspan=2,sticky='w',pady=(7,1));self.bind_text(self.audio_note,'audio_hint')
         row=ttk.Frame(self.frame);row.grid(row=5,column=0,sticky='ew',pady=(2,9));row.columnconfigure(2,weight=1)
         self.generate=ttk.Button(row,command=self.start,style='Primary.TButton',width=18);self.generate.grid(row=0,column=0);self.bind_text(self.generate,'generate')
@@ -415,8 +423,45 @@ class ConverterApp:
             self.pending_time_estimate=self.info.duration*25
         self.pending_conversion=dict(action='convert',input_file=self.source.get(),output_dir=self.output.get(),export_txt=True,
             content=self.content.get(),resolution=self.resolution.get(),color=self.color.get(),audio_quality=self.quality.get(),audio_device=self.device.get(),risk_confirmed=True)
-        self.launch_job(dict(action='preflight',input_file=self.source.get(),content=self.content.get(),
-            resolution=self.resolution.get(),color=self.color.get()))
+        self.active_conversion_request=self.pending_conversion
+        if self.content.get()!='video':
+            self.launch_job(dict(action='device_preflight',audio_device=self.device.get()))
+        else:
+            self.launch_resource_preflight()
+
+    def launch_resource_preflight(self):
+        request=self.pending_conversion
+        if not request:return
+        self.launch_job(dict(action='preflight',input_file=request['input_file'],content=request['content'],
+            resolution=request['resolution'],color=request['color']))
+
+    def cancel_pending_conversion(self):
+        self.pending_conversion=None;self.active_conversion_request=None
+        self.set_status('idle');self.started_at=None;self.progress.configure(value=0);self.render_time()
+
+    def device_unavailable_dialog(self,detail):
+        window=tk.Toplevel(self.root);window.title(self.t('gpu_unavailable_title'));window.transient(self.root);window.grab_set()
+        window.resizable(True,False);window.configure(background='#ffffff')
+        shell=ttk.Frame(window,padding=20);shell.pack(fill='both',expand=True)
+        ttk.Label(shell,text=self.t('gpu_unavailable_title'),font='FMPSection',foreground='#262c33',wraplength=480).grid(row=0,column=0,sticky='w')
+        body=self.t('gpu_unavailable_body',reason=detail)
+        ttk.Label(shell,text=body,wraplength=500,justify='left').grid(row=1,column=0,sticky='w',pady=(12,16))
+        controls=ttk.Frame(shell);controls.grid(row=2,column=0,sticky='e')
+        result={'cpu':False}
+        def finish(value):
+            result['cpu']=value
+            try:window.grab_release()
+            except tk.TclError:pass
+            window.destroy()
+        ttk.Button(controls,text=self.t('cancel'),command=lambda:finish(False)).pack(side='right')
+        ttk.Button(controls,text=self.t('switch_to_cpu'),command=lambda:finish(True),style='Primary.TButton').pack(side='right',padx=(0,8))
+        window.protocol('WM_DELETE_WINDOW',lambda:finish(False))
+        window.update_idletasks()
+        x=self.root.winfo_rootx()+(self.root.winfo_width()-window.winfo_width())//2
+        y=self.root.winfo_rooty()+(self.root.winfo_height()-window.winfo_height())//2
+        window.geometry(f'+{max(0,x)}+{max(0,y)}')
+        self.root.wait_window(window)
+        return result['cpu']
 
     def apply_progress(self,event):
         fraction=event.get('overall_fraction')
@@ -478,6 +523,17 @@ class ConverterApp:
                 if self.content.get() not in allowed:self.content.set(allowed[0])
                 self.mode.set_enabled(True,allowed);self.mode_changed();self.render_detail();self.set_status('idle')
                 self.progress.configure(value=0);self.started_at=None
+            elif action=='device_preflight':
+                report=event.get('report') or {}
+                if not report.get('available'):
+                    if self.device_unavailable_dialog(report.get('reason','')):
+                        self.device.set('cpu')
+                        if self.pending_conversion:self.pending_conversion['audio_device']='cpu'
+                        self.active_conversion_request=self.pending_conversion
+                        self.launch_resource_preflight()
+                    else:self.cancel_pending_conversion()
+                else:self.launch_resource_preflight()
+                return
             elif action=='environment':return
             elif action=='preflight':
                 report=event.get('report') or {};risk=report.get('risk') or {}
@@ -489,7 +545,7 @@ class ConverterApp:
                 if estimate is not None and estimate>=3600:
                     warnings.append(self.t('time_warning_short',time=compact_duration(estimate,self.language.get())))
                 if warnings and not self.risk_dialog(self.t('generation_risk_title'),'\n'.join(warnings)):
-                    self.pending_conversion=None;self.set_status('idle');self.started_at=None;self.render_time();return
+                    self.cancel_pending_conversion();return
                 request=self.pending_conversion;self.pending_conversion=None
                 if request:self.launch_job(request)
                 return
@@ -500,11 +556,22 @@ class ConverterApp:
                 self.done_seconds=event.get('elapsed_seconds',0)
                 self.set_status('done',time=human_duration(self.done_seconds,self.language.get()))
                 self.output.set(str(self.last_result));self.render_output()
+                self.active_conversion_request=None
         elif kind=='error':
+            if event.get('error_code')=='audio_device_unavailable' and self.active_conversion_request:
+                request=self.active_conversion_request
+                if self.device_unavailable_dialog(event.get('detail',text)):
+                    request=dict(request,audio_device='cpu')
+                    self.device.set('cpu');self.active_conversion_request=request
+                    self.launch_job(request)
+                else:self.cancel_pending_conversion()
+                return
             self.set_status('error_hint')
             if self.environment_report is None or not (self.environment_report.get('separator')or{}).get('available'):self.fix_button.grid()
             messagebox.showerror(self.t('error'),self.t('error_hint'),parent=self.root)
-        else:self.set_status('cancelled')
+        else:
+            self.pending_conversion=None;self.active_conversion_request=None
+            self.set_status('cancelled')
         self.render_time()
 
     def risk_dialog(self,title,body):

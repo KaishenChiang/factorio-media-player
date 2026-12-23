@@ -48,6 +48,31 @@ class DesktopWorkerTests(unittest.TestCase):
             estimate.assert_called_once_with(info,'160x90',color='rgb555')
             prepare.assert_not_called()
 
+    def test_device_preflight_returns_gpu_unavailable_reason_without_conversion(self):
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch('factorio_av.audio_options.probe_audio_device',return_value=dict(
+                    available=False,requested='cuda',reason='CuPy missing')), \
+                patch('factorio_av.converter.prepare') as prepare:
+            code,events=self.run_request(Path(temporary),action='device_preflight',audio_device='cuda')
+        self.assertEqual(code,0)
+        self.assertEqual(events[-1]['action'],'device_preflight')
+        self.assertFalse(events[-1]['report']['available'])
+        self.assertIn('CuPy missing',events[-1]['report']['reason'])
+        prepare.assert_not_called()
+
+    def test_conversion_device_race_uses_structured_gpu_error(self):
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch('factorio_av.converter_audio.game_data',return_value=Path(temporary)), \
+                patch('factorio_av.audio_options.resolve_audio_device',side_effect=ValueError('CUDA vanished')), \
+                patch('factorio_av.converter.prepare') as prepare:
+            code,events=self.run_request(Path(temporary),action='convert',content='audio',
+                audio_quality='high',audio_device='cuda',output_dir=str(Path(temporary)/'output'))
+        self.assertEqual(code,1)
+        self.assertEqual(events[-1]['kind'],'error')
+        self.assertEqual(events[-1]['error_code'],'audio_device_unavailable')
+        self.assertIn('CUDA vanished',events[-1]['detail'])
+        prepare.assert_not_called()
+
     def test_environment_emits_capabilities_without_conversion(self):
         report = dict(cuda=dict(available=False),separator=dict(available=False))
         with tempfile.TemporaryDirectory() as temporary, patch.object(worker,'environment_report',return_value=report), \

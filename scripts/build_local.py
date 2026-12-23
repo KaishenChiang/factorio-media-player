@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from importlib import metadata
 import json
 import os
 from pathlib import Path
@@ -22,6 +23,37 @@ PACKAGE = ROOT / 'src' / 'factorio_av'
 sys.path.insert(0, str(ROOT / 'src'))
 from factorio_av.product import NAME, LOCAL_VERSION
 VERSION = LOCAL_VERSION
+
+
+def cuda_bundle_details(variant):
+    """Require one matching CuPy wheel and its installed CUDA component files."""
+    if variant not in ('cuda12', 'cuda13'):
+        raise ValueError('CUDA bundle variant must be cuda12 or cuda13.')
+    selected = 'cupy-cuda12x' if variant == 'cuda12' else 'cupy-cuda13x'
+    other = 'cupy-cuda13x' if variant == 'cuda12' else 'cupy-cuda12x'
+    try:
+        distribution = metadata.distribution(selected)
+    except metadata.PackageNotFoundError as exc:
+        raise RuntimeError('Install the project ' + variant + ' extra in the build environment first.') from exc
+    try:
+        metadata.version(other)
+    except metadata.PackageNotFoundError:
+        pass
+    else:
+        raise RuntimeError('Only one CuPy CUDA variant may be included in a package.')
+    package_root = Path(distribution.locate_file('')).resolve()
+    component_folder = 'cu12' if variant == 'cuda12' else 'cu13'
+    component_root = package_root / 'nvidia' / component_folder
+    if not (component_root / 'bin').is_dir() or not (component_root / 'include').is_dir():
+        raise RuntimeError('The selected CuPy CUDA component files are incomplete: ' + str(component_root))
+    cutensor = metadata.distribution('cutensor-cu13' if variant == 'cuda13' else 'cutensor-cu12')
+    cutensor_root = package_root / 'cutensor'
+    if not (cutensor_root / 'bin').is_dir():
+        raise RuntimeError('The selected CuPy CUDA component is missing cuTENSOR files: ' + str(cutensor_root))
+    return dict(variant=variant, cupy_distribution=selected,
+                cupy_version=distribution.version, component_root=component_root,
+                component_bundle='nvidia/' + component_folder,
+                cutensor_version=cutensor.version, cutensor_root=cutensor_root)
 
 
 def include_source(source, destination, *, module_names=None, include_lua=True):
@@ -141,12 +173,19 @@ def main():
     parser.add_argument('--output', type=Path, default=ROOT / 'releases' / (NAME + '-' + VERSION))
     parser.add_argument('--private-runtime', type=Path, help='Optional local-only configuration copied beside executable')
     parser.add_argument('--ffmpeg', type=Path, help='Optional reviewed FFmpeg executable to bundle for a single-package Windows build')
+    parser.add_argument('--cuda-variant', choices=('cuda12', 'cuda13'),
+                        help='Bundle one matching CuPy and CUDA runtime variant from the build environment')
     parser.add_argument('--public-release', action='store_true', help='Mark the generated package as a release candidate rather than a local trial')
     parser.add_argument('--work-root', type=Path, help='Independent build and QA evidence directory')
     args = parser.parse_args()
     output = args.output.resolve()
     if output.exists() and any(output.iterdir()):
         raise ValueError('Build output already contains files. Choose a fresh output directory to preserve the prior build.')
+    cuda_bundle = cuda_bundle_details(args.cuda_variant) if args.cuda_variant else None
+    if cuda_bundle and args.private_runtime:
+        configured = json.loads(args.private_runtime.read_text(encoding='utf-8-sig'))
+        if configured.get('python'):
+            raise ValueError('A bundled CUDA package must use its bundled worker runtime, not external python.')
     work = (args.work_root or ROOT / 'work' / 'converter' / ('build_' + VERSION)).resolve()
     work.mkdir(parents=True, exist_ok=True)
     from check_release import runtime_modules
@@ -161,6 +200,7 @@ def main():
                '--manifest', str(ROOT / 'scripts' / 'factorio-media-player.manifest'),
                '--icon', str(ROOT / 'assets' / 'factorio-media-player.ico'),
                '--add-data', str(ROOT / 'assets' / 'factorio-media-player.ico') + os.pathsep + 'assets',
+               '--add-data', str(ROOT / 'assets' / 'factorio-media-player.png') + os.pathsep + 'assets',
                '--paths', str(ROOT / 'src'),
                '--distpath', str(work / 'dist'), '--workpath', str(work / 'build'),
                '--specpath', str(work / 'spec'),
@@ -170,9 +210,28 @@ def main():
                '--hidden-import', 'factorio_av.release_audio',
                '--hidden-import', 'factorio_av.cuda_audio',
                '--hidden-import', 'factorio_av.vocal_priority_target',
-               '--exclude-module', 'cupy', '--exclude-module', 'torch',
-               '--exclude-module', 'demucs_infer', '--exclude-module', 'matplotlib',
-               str(ROOT / 'scripts' / 'desktop_entry.py')]
+               '--hidden-import', 'graphlib']
+    if cuda_bundle:
+        command.extend([
+            '--hidden-import', 'cupy',
+            '--collect-all', 'cupy',
+            '--collect-all', 'cupy_backends',
+            '--collect-all', 'cupyx',
+            '--collect-all', 'cuda',
+            '--collect-all', 'nvmath',
+            '--add-data', str(cuda_bundle['component_root']) + os.pathsep + cuda_bundle['component_bundle'],
+            '--add-data', str(cuda_bundle['cutensor_root']) + os.pathsep + 'cutensor',
+        ])
+    else:
+        # Leave optional CUDA Python modules to the user's matching site-packages.
+        # Partial PyInstaller copies shadow the complete external CuPy install.
+        for module in ('cupy', 'cupy_backends', 'cupyx', 'cuda', 'nvmath', 'cutensor'):
+            command.extend(['--exclude-module', module])
+    command.extend([
+        '--exclude-module', 'torch',
+        '--exclude-module', 'demucs_infer',
+        '--exclude-module', 'matplotlib',
+        str(ROOT / 'scripts' / 'desktop_entry.py')])
     subprocess.run(command, cwd=ROOT, check=True)
     built = work / 'dist' / NAME
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -199,6 +258,14 @@ def main():
     )
     package_heading = (f'{NAME} {VERSION} Windows release / Windows发行版' if args.public_release
                        else NAME + ' 本地试用版 / Local trial')
+    cuda_note_zh = ('本包内置CuPy和CUDA ' + cuda_bundle['variant'][-2:] +
+                    '运行组件，仍需安装兼容的NVIDIA显示驱动。GPU加速不可用时可切换为仅CPU。\n'
+                    if cuda_bundle else
+                    '本包不内置CuPy或CUDA运行组件。GPU加速需要匹配的本机环境，否则可选择仅CPU。\n')
+    cuda_note_en = ('This package includes CuPy and CUDA ' + cuda_bundle['variant'][-2:] +
+                    ' runtime components. A compatible NVIDIA display driver is still required. Switch to CPU only if GPU acceleration is unavailable.\n'
+                    if cuda_bundle else
+                    'This package does not include CuPy or CUDA runtime components. GPU acceleration requires a matching local environment. CPU-only mode is available otherwise.\n')
     readme = (
         package_heading + '\n\n'
         '双击' + NAME + '.exe启动。请保留整个文件夹，不能只复制exe。\n'
@@ -206,10 +273,12 @@ def main():
         + media_note +
         '不会上传媒体，也不包含游戏音样、用户歌曲、录音或拟合缓存。\n'
         '游戏音样需要本机合法安装Factorio。' + ffmpeg_message +
+        cuda_note_zh +
         ('可从GitHub Release下载。\n' if args.public_release else '先本地试用，尚未公开发布GitHub。\n')
         + ('\n本包带本机私有运行路径，仅供当前电脑试用，不可直接公开分发。\n' if local_config else '')
         + '\nOpen ' + NAME + '.exe and keep the entire folder together.\n'
-        'The GUI and basic CPU runtime are included. High quality falls back to the accepted K3 baseline when optional stem separation is absent. CUDA and vocal-priority refinement are optional.\n' +
+        'The GUI and basic CPU runtime are included. High quality falls back to the accepted K3 baseline when optional stem separation is absent.\n' +
+        cuda_note_en +
         'Video ROM data is quantized, packs two frames per circuit word, stores frame deltas, then compresses the blueprint string.\n' +
         ('FFmpeg is bundled and selected through a relative runtime configuration.\n' if ffmpeg_bundle else
          'FFmpeg is not bundled and must be supplied by the local environment.\n') +
@@ -219,10 +288,32 @@ def main():
     )
     (output / '本地试用说明.txt').write_text(readme, encoding='utf-8-sig')
     notices = include_binary_notices(ROOT, output)
+    cuda_notices = None
+    if cuda_bundle:
+        cuda_notice_dir = output / 'third_party_cuda'
+        cuda_command = [sys.executable, str(ROOT / 'scripts' / 'collect_dependency_notices.py'),
+                        '--scope', 'cuda', '--output', str(cuda_notice_dir)]
+        cutensor_package = 'cutensor-cu13' if args.cuda_variant == 'cuda13' else 'cutensor-cu12'
+        for package in ('nvidia-cublas', 'nvidia-cuda-nvrtc', 'nvidia-cuda-runtime',
+                        'nvidia-cufft', 'nvidia-nvjitlink', 'nvidia-cusolver',
+                        'nvidia-cusparse', 'nvidia-curand', 'nvidia-cuda-cccl', cutensor_package):
+            cuda_command.extend(['--include', package])
+        subprocess.run(cuda_command, cwd=ROOT, check=True)
+        cuda_inventory = json.loads((cuda_notice_dir / 'dependency_notices.json').read_text(encoding='utf-8'))
+        if cuda_inventory.get('missing_packages'):
+            raise RuntimeError('CUDA dependency notices are incomplete: ' + ', '.join(cuda_inventory['missing_packages']))
+        cuda_notices = dict(inventory='third_party_cuda/dependency_notices.json',
+                            packages=len(cuda_inventory.get('packages', [])),
+                            legal_compliance_certified=False,
+                            manual_review_required=list(cuda_inventory.get('manual_review_required') or []),
+                            scope='Selected CuPy/CUDA variant. Review every native component and NVIDIA EULA before redistribution.')
     executable = output / (NAME + '.exe')
     files = tree_manifest(output)
     manifest = dict(version=VERSION, private_machine_configuration=local_config,
                     public_release=bool(args.public_release), github_published=False,
+                    bundled_cuda_variant=(cuda_bundle['variant'] if cuda_bundle else None),
+                    bundled_cupy_version=(cuda_bundle['cupy_version'] if cuda_bundle else None),
+                    cuda_dependency_notices=cuda_notices,
                     bundled_ffmpeg=ffmpeg_bundle,
                     dependency_notices=notices, legal_compliance_certified=False,
                     executable=executable.name, executable_sha256=hashlib.sha256(executable.read_bytes()).hexdigest(),

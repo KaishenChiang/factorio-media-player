@@ -9,11 +9,11 @@ The inspected desktop development configuration uses Windows and Python 3.12. Th
 | Video conversion | NumPy, SciPy, Pillow and FFmpeg | Python packages can be installed from their distributors. FFmpeg is supplied separately |
 | Fast audio fitting | Core numerical packages, SoundFile, threadpoolctl and a local Factorio installation | Game samples remain on the user's computer |
 | High-quality audio fitting | Fast-audio dependencies, demucs-infer, PyTorch and a compatible model | Code, runtime and model terms are separate. Model weights are excluded from releases |
-| CUDA fitting | A compatible CuPy wheel, NVIDIA GPU/driver and its runtime dependencies | Optional, with CPU fallback in automatic mode |
+| CUDA fitting | A compatible CuPy CUDA 12/13 installation, NVIDIA GPU/driver and CUDA runtime dependencies | Optional. The v1.0.3 Windows package detects CuPy in a matching Python 3.12 user/system environment. |
 | Desktop UI | Python's Tkinter, Tcl and Tk | Included in the inspected local Windows application build |
 | Windows packaging | PyInstaller and build tools | Development dependency, separate from application requirements |
 
-The current local build uses optional separation and CUDA environments outside the application directory. It is not a complete portable GPU environment or a proof of installation on a clean computer.
+The standard CPU package leaves CuPy and NVIDIA CUDA runtime files outside the application directory and detects a matching user installation. Frozen-app CUDA kernel checks and a short audio conversion passed using a separate Python user installation on the development computer. This does not establish compatibility with every Windows machine or driver.
 
 ## Inspected versions
 

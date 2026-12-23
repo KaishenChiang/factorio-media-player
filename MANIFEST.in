@@ -92,3 +92,5 @@ prune 录音
 prune .venv
 prune .playwright-mcp
 global-exclude __pycache__ *.py[cod] *.wav *.ogg *.mp3 *.mp4 *.mkv *.npy *.npz
+
+include assets/factorio-media-player.png

@@ -19,8 +19,10 @@ class ConverterGuiSettingsTests(unittest.TestCase):
 
     def test_all_options_are_mutually_exclusive_visible_buttons(self):
         root,app=self.make_app()
+        self.assertIsNotNone(app.window_icon)
         self.assertEqual(tuple(app.mode.buttons),('av','video','audio'))
-        self.assertEqual(tuple(app.devices.buttons),('auto','cuda','cpu'))
+        self.assertEqual(tuple(app.devices.buttons),('cuda','cpu'))
+        self.assertEqual(app.device.get(),'cuda')
         self.assertEqual(tuple(app.colors.buttons),('rgb555','rgb444','rgb333'))
         self.assertEqual(tuple(app.qualities.buttons),('high','fast'))
         app.colors.buttons['rgb333'].invoke();self.assertEqual(app.color.get(),'rgb333')
@@ -80,8 +82,11 @@ class ConverterGuiSettingsTests(unittest.TestCase):
                 self.assertTrue(Path(app.output.get()).samefile(source.parent))
                 self.assertEqual(launch.call_args.args[0]['action'],'probe')
                 app.start();request=launch.call_args.args[0]
-            self.assertEqual(request['action'],'preflight')
-            self.assertEqual(app.pending_conversion['audio_quality'],'high');self.assertEqual(app.pending_conversion['audio_device'],'auto')
+                self.assertEqual(request['action'],'device_preflight')
+                self.assertEqual(request['audio_device'],'cuda')
+                self.assertEqual(app.pending_conversion['audio_quality'],'high');self.assertEqual(app.pending_conversion['audio_device'],'cuda')
+                app.handle_event(dict(kind='done',action='device_preflight',report=dict(available=True)))
+                self.assertEqual(launch.call_args.args[0]['action'],'preflight')
             self.assertTrue(app.pending_conversion['export_txt']);self.assertTrue(Path(app.pending_conversion['output_dir']).samefile(source.parent))
         app.set_busy(True)
         self.assertEqual(str(app.devices.buttons['cuda']['state']),'disabled')
@@ -96,7 +101,7 @@ class ConverterGuiSettingsTests(unittest.TestCase):
         self.assertEqual(app.language.get(),'en')
         self.assertEqual(app.generate.cget('text'),'Generate blueprint')
         self.assertEqual(app.qualities.buttons['high'].cget('text'),'High-quality fitting')
-        self.assertEqual(app.devices.buttons['auto'].cget('text'),'Automatic')
+        self.assertEqual(app.devices.buttons['cuda'].cget('text'),'GPU acceleration')
         self.assertEqual((app.color.get(),app.quality.get(),app.device.get(),app.content.get()),before)
         self.assertIn('takes longer',app.audio_note.cget('text'))
         self.assertEqual(app.audio_title.cget('text'),'Audio')
@@ -201,10 +206,38 @@ class ConverterGuiSettingsTests(unittest.TestCase):
         self.assertLess(app.frame.winfo_width(),610)
         self.assertTrue(app.scrollbar.grid_info())
 
-    def test_only_two_quality_choices_and_three_devices(self):
+    def test_two_quality_and_two_device_choices_default_to_gpu(self):
         self.assertEqual(tuple(AUDIO_QUALITY_NAMES),('high','fast'))
-        self.assertEqual(set(AUDIO_DEVICE_NAMES),{'auto','cpu','cuda'})
+        self.assertEqual(tuple(AUDIO_DEVICE_NAMES),('cuda','cpu'))
         self.assertEqual(AUDIO_QUALITY_NAMES['fast'],'快速拟合')
+
+    def test_unavailable_gpu_offer_switching_to_cpu_before_media_preflight(self):
+        root,app=self.make_app()
+        app.pending_conversion=dict(action='convert',input_file='movie.mp4',content='av',
+            resolution='160x90',color='rgb555',audio_device='cuda')
+        app.active_conversion_request=app.pending_conversion
+        app.job_action='device_preflight';app.set_busy(True)
+        with patch.object(app,'device_unavailable_dialog',return_value=True) as dialog, \
+                patch.object(app,'launch_job') as launch:
+            app.handle_event(dict(kind='done',action='device_preflight',report=dict(
+                available=False,reason='CuPy runtime missing')))
+        dialog.assert_called_once()
+        self.assertIn('CuPy runtime missing',dialog.call_args.args[0])
+        self.assertEqual(app.device.get(),'cpu')
+        self.assertEqual(app.pending_conversion['audio_device'],'cpu')
+        self.assertEqual(launch.call_args.args[0]['action'],'preflight')
+
+    def test_declining_gpu_fallback_does_not_start_conversion(self):
+        root,app=self.make_app()
+        app.pending_conversion=dict(action='convert',input_file='movie.mp4',content='av',audio_device='cuda')
+        app.active_conversion_request=app.pending_conversion
+        app.job_action='device_preflight';app.set_busy(True)
+        with patch.object(app,'device_unavailable_dialog',return_value=False),patch.object(app,'launch_job') as launch:
+            app.handle_event(dict(kind='done',action='device_preflight',report=dict(
+                available=False,reason='No NVIDIA GPU')))
+        launch.assert_not_called()
+        self.assertIsNone(app.pending_conversion)
+        self.assertIsNone(app.active_conversion_request)
 
     def test_all_localization_keys_have_both_languages(self):
         for key,pair in STRINGS.items():

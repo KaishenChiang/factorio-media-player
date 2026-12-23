@@ -1,24 +1,8 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-if exist "%~dp0releases\factorio-media-player-0.1.5-local\factorio-media-player.exe" (
-    start "" "%~dp0releases\factorio-media-player-0.1.5-local\factorio-media-player.exe"
-    exit /b
-)
-if exist "%~dp0releases\factorio-media-player-0.1.3-local\factorio-media-player.exe" (
-    start "" "%~dp0releases\factorio-media-player-0.1.3-local\factorio-media-player.exe"
-    exit /b
-)
-if exist "%~dp0releases\factorio-media-player-0.1.2-local\factorio-media-player.exe" (
-    start "" "%~dp0releases\factorio-media-player-0.1.2-local\factorio-media-player.exe"
-    exit /b
-)
-if exist "%~dp0releases\factorio-media-player-0.1.1-local\factorio-media-player.exe" (
-    start "" "%~dp0releases\factorio-media-player-0.1.1-local\factorio-media-player.exe"
-    exit /b
-)
-if exist "%~dp0releases\Factouh-0.1.0-local\Factouh.exe" (
-    start "" "%~dp0releases\Factouh-0.1.0-local\Factouh.exe"
+if exist "%~dp0releases\factorio-media-player-1.0.3-windows\factorio-media-player.exe" (
+    start "" "%~dp0releases\factorio-media-player-1.0.3-windows\factorio-media-player.exe"
     exit /b
 )
 set "PYTHONPATH=%~dp0src"

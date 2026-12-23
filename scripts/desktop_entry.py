@@ -57,7 +57,8 @@ def gui_self_check(output):
         assert app.quality.get() == 'high'
         assert len(app.colors.buttons) == 3
         assert len(app.qualities.buttons) == 2
-        assert len(app.devices.buttons) == 3
+        assert len(app.devices.buttons) == 2
+        assert app.device.get() == 'cuda'
         assert len(app.mode.buttons) == 3
         assert app.audio_title.cget('text') == '音频'
         assert app.video_title.cget('text') == '视频'
@@ -93,8 +94,8 @@ def gui_self_check(output):
         app.language.set('en')
         app.localize()
         english = {key:button.cget('text') for key, button in app.devices.buttons.items()}
-        assert english['auto'] == 'Automatic'
         assert english['cuda'] == 'GPU acceleration'
+        assert english['cpu'] == 'CPU only'
         assert app.audio_title.cget('text') == 'Audio'
         assert app.video_title.cget('text') == 'Video'
         assert app.qualities.buttons['high'].cget('text') == 'High-quality fitting'
@@ -104,7 +105,7 @@ def gui_self_check(output):
         assert stable_fonts == [font.actual() for font in app.ui_fonts.values()]
         app.language.set('zh')
         app.localize()
-        assert app.devices.buttons['auto'].cget('text') == '自动选择'
+        assert app.devices.buttons['cuda'].cget('text') == 'GPU加速'
         app.job_action = 'convert'
         app.set_busy(True)
         app.apply_progress(dict(stage='audio_baseline', overall_fraction=.37,

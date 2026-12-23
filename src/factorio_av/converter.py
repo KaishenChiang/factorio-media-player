@@ -175,7 +175,7 @@ def main():
     parser.add_argument('--resolution', choices=RESOLUTIONS, default='160x90')
     parser.add_argument('--color', choices=tuple(PROFILE['video_encodings']), default=PROFILE['default_video_color'], help='RGB555、RGB444或低数据量RGB333（渐变可能有色带）')
     parser.add_argument('--audio-quality', choices=AUDIO_QUALITIES, default=DEFAULT_AUDIO_QUALITY, help='high高质量；fast为此前有可闻噪声的快速K3')
-    parser.add_argument('--audio-device', choices=AUDIO_DEVICES, default=DEFAULT_AUDIO_DEVICE, help='auto自动启用可用CUDA；cpu仅CPU；cuda要求CUDA可用。CPU始终参与。')
+    parser.add_argument('--audio-device', choices=AUDIO_DEVICES, default=DEFAULT_AUDIO_DEVICE, help='cuda使用NVIDIA GPU加速（默认）；cpu仅使用CPU。GPU环境不可用时请改选cpu。CPU始终参与准备与导出。')
     parser.add_argument('--output', type=Path, help='输出目录，用于保存结果及断点缓存')
     args = parser.parse_args()
     if args.input is None:

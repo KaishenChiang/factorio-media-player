@@ -34,7 +34,7 @@ PUBLIC_DOCS = tuple(
                  'ARCHITECTURE', 'RELEASE_CHECKLIST')
     for suffix in ('', '.zh-CN')
 ) + ('docs/THIRD_PARTY.md', 'docs/DEPENDENCIES.md',
-     'assets/factorio-media-player.ico', 'assets/GPL-3.0.txt',
+     'assets/factorio-media-player.ico', 'assets/factorio-media-player.png', 'assets/GPL-3.0.txt',
      'examples/README.md')
 REQUIRED_FILES = (
     'LICENSE', 'CHANGELOG.md', 'CONTRIBUTING.md',

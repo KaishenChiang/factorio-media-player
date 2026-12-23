@@ -6,7 +6,26 @@ Convert local video or audio into playable Factorio blueprints. Audio is reconst
 
 ## Download and use
 
-**For direct use, download the [Windows package](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.2/factorio-media-player-1.0.2-windows.zip)**, extract the full folder, and double-click `factorio-media-player.exe`.
+**For direct use, download the [Windows package](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.3/factorio-media-player-1.0.3-windows.zip)**, extract the full folder, and double-click `factorio-media-player.exe`.
+
+The v1.0.3 Windows package supports CPU fitting and includes CuPy auto-detection for the optional GPU path. A local candidate passed a CUDA kernel check and short audio conversion.
+
+### Optional GPU acceleration
+
+GPU acceleration only supports compatible NVIDIA GPUs and drivers. CPU fitting does not require Python or CUDA. To enable GPU acceleration:
+
+1. Install the [Python 3.12.10 x64 Windows installer](https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe).
+2. Open PowerShell and run this command. It downloads and installs CuPy and the required CUDA components, so no separate CuPy download or full CUDA Toolkit installation is needed.
+
+   ```powershell
+   py -3.12 -m pip install --user "cupy-cuda13x[ctk]"
+   ```
+
+   The components are large, so wait for the command to finish. PowerShell shows download and installation progress. Continue only after `Successfully installed` appears.
+
+3. Restart the converter and select **GPU acceleration**. The updated app detects the installation automatically. A compatible NVIDIA driver is still required.
+
+### Conversion steps
 
 GitHub's automatic `Source code (zip)` is intended for developers and does not include a ready-to-run EXE. For direct use, download the Windows package above.
 
@@ -33,15 +52,16 @@ The package includes the application runtime, core dependencies, Tk/Tcl, and FFm
 | Resolution | 160×90, 128×72, 96×54 | Changes lamp count and import risk |
 | Color | RGB555, RGB444, RGB333 | Changes color precision and video ROM size |
 | Audio fitting quality | High-quality fitting, fast fitting | Trades fitting time against audio accuracy |
-| Fitting device | Automatic, GPU acceleration, CPU only | GPU acceleration requires NVIDIA CUDA. The CPU still participates. |
+| Fitting device | GPU acceleration (default), CPU only | GPU acceleration requires a usable NVIDIA CUDA environment. The CPU still participates. |
 
 Video processing is fixed at 30 FPS. The video ROM quantizes color to the selected RGB depth, packs two frames into each circuit word, and stores frame-to-frame color deltas. The blueprint string is then compressed, reducing the volume of video data the circuit must read compared with storing each full frame independently. Higher resolution, higher color depth, longer media, and complex footage still increase blueprint size and import memory.
 
 High-quality fitting follows the accepted K3 lineage. Fast fitting skips optional separation and finishes sooner, with a higher risk of audible noise or transient error. If optional separation software is unavailable, high-quality fitting continues with the high-quality K3 baseline.
 
-GPU acceleration currently supports NVIDIA CUDA only. AMD, Intel, and integrated GPUs are not used by this option. CPU work remains part of fitting and preparation.
+GPU acceleration can reduce high-quality fitting time, but it is optional. AMD, Intel, and integrated GPUs are unsupported. The app checks the CUDA device and runs a small kernel test. If unavailable, it explains why and offers CPU-only mode. Source users can install the project's `cuda12` or `cuda13` extra. One local full-length Hua Niao Feng Yue GPU fit took about 49 minutes. Actual time varies by hardware and media.
 
-In a local full-length test of Hua Niao Feng Yue, high-quality fitting fell from about 100 minutes on CPU to 49 minutes with GPU acceleration. Actual time varies with hardware and media.
+CPU fitting in the standard Windows package does not require Python, CuPy, or CUDA. GPU fitting still uses the CPU for part of preparation and export. One local full-length high-quality fit took about 100 minutes on CPU and 49 minutes with GPU acceleration. Actual time varies by hardware and media.
+
 
 ## More information and license
 

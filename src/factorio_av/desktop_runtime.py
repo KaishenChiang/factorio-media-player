@@ -2,9 +2,12 @@
 import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 
 CONFIG_KEYS = {'python', 'separator_python', 'ffmpeg', 'game_data'}
+_CUDA_DLL_HANDLES = []
 
 
 def application_dir():
@@ -85,6 +88,113 @@ def worker_environment(config=None):
     env.setdefault('OPENBLAS_NUM_THREADS', '2')
     env.setdefault('OMP_NUM_THREADS', '2')
     return env
+
+
+def configure_bundled_cuda_runtime():
+    """Expose bundled CUDA DLLs to a frozen worker before importing CuPy."""
+    if not getattr(sys, 'frozen', False):
+        return []
+    root = Path(getattr(sys, '_MEIPASS', application_dir()))
+    active = []
+    for folder in (root / 'nvidia' / 'cu13' / 'bin' / 'x86_64',
+                   root / 'nvidia' / 'cu12' / 'bin' / 'x86_64',
+                   root / 'cutensor' / 'bin',
+                   root / 'cupy_cuda13x.libs', root / 'cupy_cuda12x.libs',
+                   root / 'cuda_core.libs', root / 'cuda_bindings.libs'):
+        if folder.is_dir():
+            os.environ['PATH'] = str(folder) + os.pathsep + os.environ.get('PATH', '')
+            try:
+                _CUDA_DLL_HANDLES.append(os.add_dll_directory(str(folder)))
+            except (AttributeError, OSError):
+                pass
+            active.append(str(folder))
+    if not (root / 'cupy' / '__init__.py').is_file():
+        active.extend(configure_external_cuda_runtime())
+    return active
+
+
+def _installed_python_package_paths():
+    """Find site-packages for the frozen runtime's Python minor version."""
+    override = os.environ.get('FACTOU_CUDA_SITE_PACKAGES')
+    candidates = [Path(value).expanduser() for value in (override or '').split(os.pathsep) if value]
+    commands = []
+    if os.name == 'nt':
+        version = f'{sys.version_info.major}.{sys.version_info.minor}'
+        launcher = shutil.which('py')
+        if launcher:
+            commands.append([launcher, '-' + version])
+        python = shutil.which('python')
+        if python and 'WindowsApps' not in Path(python).parts:
+            commands.append([python])
+        query = ('import json,site,struct,sys; print(json.dumps({"version":list(sys.version_info[:2]),'
+                 '"bits":struct.calcsize("P")*8,"paths":list(dict.fromkeys('
+                 '[p for p in sys.path if p]+site.getsitepackages()+[site.getusersitepackages()]))}))')
+        for command in commands:
+            try:
+                result = subprocess.run([*command, '-c', query], capture_output=True,
+                                        text=True, encoding='utf-8', errors='replace',
+                                        timeout=8, check=False)
+                if result.returncode != 0:
+                    continue
+                info = json.loads(result.stdout.strip().splitlines()[-1])
+                if info.get('version') != [sys.version_info.major, sys.version_info.minor] or info.get('bits') != 64:
+                    continue
+                paths = [Path(value).expanduser() for value in info.get('paths', []) if value]
+                cupy_paths = [path for path in paths if (path / 'cupy' / '__init__.py').is_file()]
+                if cupy_paths:
+                    candidates.extend(cupy_paths)
+            except (OSError, subprocess.SubprocessError, ValueError, IndexError, TypeError):
+                continue
+    result = []
+    seen = set()
+    for path in candidates:
+        try:
+            resolved = path.resolve()
+        except OSError:
+            continue
+        key = os.path.normcase(str(resolved))
+        if key not in seen and (resolved / 'cupy' / '__init__.py').is_file():
+            seen.add(key)
+            result.append(resolved)
+    return result
+
+
+def configure_external_cuda_runtime(site_packages=None):
+    """Load a matching user-installed CuPy CUDA environment in a frozen app."""
+    if not getattr(sys, 'frozen', False) and site_packages is None:
+        return []
+    if site_packages is None:
+        roots = _installed_python_package_paths()
+    else:
+        roots = [Path(value).expanduser().resolve() for value in site_packages]
+    active = []
+    for root in roots:
+        if not (root / 'cupy' / '__init__.py').is_file():
+            continue
+        if str(root) not in sys.path:
+            sys.path.append(str(root))
+        active.append(str(root))
+        for variant in ('cu13', 'cu12'):
+            component_root = root / 'nvidia' / variant
+            if (component_root / 'bin').is_dir():
+                # cuPy's pathfinder can then resolve the pip-installed CUDA
+                # runtime directly instead of probing through the frozen EXE.
+                os.environ['CUDA_PATH'] = str(component_root)
+                break
+        for folder in (root / 'nvidia' / 'cu13' / 'bin' / 'x86_64',
+                       root / 'nvidia' / 'cu12' / 'bin' / 'x86_64',
+                       root / 'cutensor' / 'bin',
+                       root / 'cupy_cuda13x.libs', root / 'cupy_cuda12x.libs',
+                       root / 'cuda_core.libs', root / 'cuda_bindings.libs'):
+            if not folder.is_dir():
+                continue
+            os.environ['PATH'] = str(folder) + os.pathsep + os.environ.get('PATH', '')
+            try:
+                _CUDA_DLL_HANDLES.append(os.add_dll_directory(str(folder)))
+            except (AttributeError, OSError):
+                pass
+            active.append(str(folder))
+    return active
 
 
 def worker_command(request_path, config=None):

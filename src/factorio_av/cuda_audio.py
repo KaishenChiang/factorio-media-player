@@ -2,7 +2,7 @@
 
 Importing this module works without CuPy or an NVIDIA device. CUDA dependencies
 are loaded only by ``cuda_status`` or actual GPU execution. The CPU optimizer
-remains responsible for compatibility and device-selection policy.
+remains responsible for compatibility and explicit device-selection policy.
 """
 import importlib
 import math
@@ -22,7 +22,7 @@ def _require_cupy():
         return importlib.import_module('cupy')
     except (ImportError, OSError) as exc:
         raise RuntimeError('NVIDIA CUDA audio acceleration requires a compatible '
-                           'optional CuPy installation.') from exc
+                           'optional CuPy installation. Import detail: ' + str(exc)) from exc
 
 
 def cuda_status():
@@ -45,6 +45,18 @@ def cuda_status():
         probe = cp.zeros(1, dtype=cp.float32)
         cp.cuda.get_current_stream().synchronize()
         del probe
+        smoke = cp.zeros(1, dtype=cp.float32)
+        kernel = cp.RawKernel(r'''
+        extern "C" __global__ void factorio_av_cuda_probe(float* value) {
+            if (blockIdx.x == 0 && threadIdx.x == 0) value[0] = 1.0f;
+        }
+        ''', 'factorio_av_cuda_probe')
+        kernel((1,), (1,), (smoke,))
+        cp.cuda.get_current_stream().synchronize()
+        if float(smoke.get()[0]) != 1.0:
+            return {'available': False, 'name': str(name),
+                    'reason': 'CUDA smoke kernel returned an unexpected result.'}
+        del smoke, kernel
         return {'available': True, 'name': str(name), 'reason': ''}
     except Exception as exc:
         return {'available': False, 'name': None,

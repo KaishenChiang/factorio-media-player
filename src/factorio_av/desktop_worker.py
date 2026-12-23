@@ -9,7 +9,7 @@ import sys
 import time
 import traceback
 from .desktop_progress import ProgressTracker, app_work_folder, desktop_work_folder, export_blueprint_txt
-from .desktop_runtime import workspace_dir
+from .desktop_runtime import workspace_dir, configure_bundled_cuda_runtime
 
 
 class ConversionCancelled(Exception):
@@ -69,6 +69,7 @@ def environment_report():
 
 
 def main(request_path):
+    configure_bundled_cuda_runtime()
     request = json.loads(Path(request_path).read_text(encoding='utf-8-sig'))
     events_file = Path(request['events_file'])
     events_file.parent.mkdir(parents=True, exist_ok=True)
@@ -108,6 +109,13 @@ def main(request_path):
                 from .media_input import probe
                 emit('done', action=action, report=asdict(probe(request['input_file'])), message='媒体探测完成')
                 return 0
+            if action == 'device_preflight':
+                from .audio_options import probe_audio_device
+                requested = request.get('audio_device', 'cuda')
+                report = probe_audio_device(requested)
+                emit('done', action=action, report=report,
+                     message='GPU加速环境检查未通过' if not report['available'] else '音频计算设备检查完成')
+                return 0
             if action == 'preflight':
                 from .media_input import probe, compatible_contents
                 info = probe(request['input_file'])
@@ -126,17 +134,22 @@ def main(request_path):
             if action != 'convert':
                 raise ValueError('不支持的桌面任务。')
             from .converter import prepare, finish, write_json_atomic
-            from .audio_options import resolve_audio_device, separator_python
+            from .audio_options import DEFAULT_AUDIO_DEVICE, resolve_audio_device, separator_python
             from .converter_audio import game_data
             from .vocal_priority_target import _worker_identity
             content = request.get('content', 'av')
             quality = request.get('audio_quality', 'high')
-            device = request.get('audio_device', 'auto')
+            device = request.get('audio_device', DEFAULT_AUDIO_DEVICE)
             # Fail before a long video decode when a required audio dependency
             # is absent. No quality level is changed to make a request pass.
             if content != 'video':
                 game_data()
-                execution = resolve_audio_device(device)
+                try:
+                    execution = resolve_audio_device(device)
+                except ValueError as exc:
+                    emit('error', error_code='audio_device_unavailable',
+                         requested_device=device, detail=str(exc), message=str(exc))
+                    return 1
                 emit('device', report=execution, message='拟合设备 ' + execution['backend'].upper())
             output = Path(request['output_dir']).expanduser().absolute()
             output.mkdir(parents=True, exist_ok=True)

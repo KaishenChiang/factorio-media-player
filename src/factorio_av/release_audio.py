@@ -7,13 +7,13 @@ import time
 
 import numpy as np
 
-from .audio_options import (validate_audio_options, resolve_audio_device,
+from .audio_options import (DEFAULT_AUDIO_DEVICE, validate_audio_options, resolve_audio_device,
                             audio_preflight, separator_python)
 from .converter_audio import (load_bank, reference_audio, identity, cache_folder,
                               fit_continuous, export_controls, hash_array)
 
 
-def fit_release_audio(audio, media_ticks, folder, *, quality='high', device='auto',
+def fit_release_audio(audio, media_ticks, folder, *, quality='high', device=DEFAULT_AUDIO_DEVICE,
                       worker_python=None, cache_root=None, legacy_cache_roots=(), log=print):
     from .cache_lock import cache_lock
     from .local_paths import internal_path

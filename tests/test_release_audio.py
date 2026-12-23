@@ -9,7 +9,7 @@ import numpy as np
 
 from factorio_av import converter_audio as ca
 from factorio_av import release_audio as release
-from factorio_av.audio_options import resolve_audio_device
+from factorio_av.audio_options import DEFAULT_AUDIO_DEVICE, probe_audio_device, resolve_audio_device
 from factorio_av.block_audio import TICK
 from factorio_av.converter_dsp import high_shelf_target
 
@@ -21,21 +21,27 @@ class AudioDevicePolicyTests(unittest.TestCase):
         self.assertEqual(result['backend'], 'cpu')
         probe.assert_not_called()
 
-    def test_auto_falls_back_but_explicit_cuda_errors(self):
+    def test_unavailable_gpu_errors_with_the_probe_reason(self):
         probe = lambda: dict(available=False, name=None, reason='optional runtime absent')
-        result = resolve_audio_device('auto', probe=probe)
-        self.assertEqual(result['backend'], 'cpu')
-        self.assertTrue(result['fallback'])
         with self.assertRaisesRegex(ValueError, 'optional runtime absent'):
             resolve_audio_device('cuda', probe=probe)
 
     def test_available_gpu_is_selected(self):
         probe = lambda: dict(available=True, name='test GPU', reason='')
-        for requested in ('auto', 'cuda'):
-            result = resolve_audio_device(requested, probe=probe)
-            self.assertEqual(result['backend'], 'cuda')
-            self.assertEqual(result['gpu_name'], 'test GPU')
-            self.assertFalse(result['fallback'])
+        result = resolve_audio_device('cuda', probe=probe)
+        self.assertEqual(result['backend'], 'cuda')
+        self.assertEqual(result['gpu_name'], 'test GPU')
+        self.assertFalse(result['fallback'])
+
+    def test_default_device_is_gpu(self):
+        self.assertEqual(DEFAULT_AUDIO_DEVICE, 'cuda')
+
+    def test_device_preflight_preserves_cuda_failure_reason(self):
+        report = probe_audio_device('cuda', probe=lambda: dict(
+            available=False, name=None, reason='CuPy import failed'))
+        self.assertFalse(report['available'])
+        self.assertEqual(report['reason'], 'CuPy import failed')
+        self.assertEqual(report['requested'], 'cuda')
 
 
 class ReleaseAudioTests(unittest.TestCase):
@@ -45,10 +51,10 @@ class ReleaseAudioTests(unittest.TestCase):
         self.bank = [dict(instrument=3, note=0, name='synthetic',
                           audio=np.ones((3000, 2), np.float32) * .01)]
         self.keys = np.array([(0, age) for age in range(ca.DEPTH)], np.int32)
-        self.execution = dict(requested='auto', backend='cpu', gpu_name=None,
-                              fallback=True, reason='test CPU fallback')
+        self.execution = dict(requested='cuda', backend='cuda', gpu_name='test GPU',
+                              fallback=False, reason='test GPU')
 
-    def run_mocked(self, *, quality='high', requested='auto', audio=None, separator_error=None):
+    def run_mocked(self, *, quality='high', requested='cuda', audio=None, separator_error=None):
         source = self.audio if audio is None else audio
         calls = []
         def fit(bank, reference, folder, ident, log, **options):
@@ -98,11 +104,10 @@ class ReleaseAudioTests(unittest.TestCase):
         worker.assert_called_once()
         separator.assert_called_once()
 
-    def test_auto_passes_request_to_separator_for_independent_resolution(self):
-        self.execution['backend'] = 'cpu'
-        _, calls, separator, _, _ = self.run_mocked(requested='auto')
-        self.assertEqual(separator.call_args.kwargs['device'], 'auto')
-        self.assertEqual(calls[0]['options']['backend'], 'cpu')
+    def test_gpu_choice_passes_request_to_separator(self):
+        _, calls, separator, _, _ = self.run_mocked(requested='cuda')
+        self.assertEqual(separator.call_args.kwargs['device'], 'cuda')
+        self.assertEqual(calls[0]['options']['backend'], 'cuda')
 
     def test_fast_retains_old_target_and_skips_separation(self):
         result, calls, separator, worker, exporter = self.run_mocked(quality='fast')

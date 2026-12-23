@@ -92,6 +92,18 @@ includes the basic CPU runtime and source files required by checkpoint identity
 and external optional interpreters. CUDA, separation runtimes, FFmpeg, game
 samples and model weights are not bundled.
 
+For a local CUDA-enabled package, install exactly one matching CUDA extra into
+the build environment and select it explicitly.
+
+    python -m pip install -e ".[cuda13]"
+    python scripts/build_local.py --output build/windows-cuda13 --cuda-variant cuda13 --ffmpeg path/to/ffmpeg.exe
+
+The CUDA variant collects CuPy, the selected CUDA component files and a
+separate dependency-notice inventory. A compatible NVIDIA display driver is
+still required at runtime. The generated notice inventory is not a legal
+certification. Review every included native component and its applicable
+redistribution terms before publishing or sending the package.
+
 `--private-runtime` is for machine-local trials only. Never upload an artifact
 containing that configuration. A clean artifact still needs dependency and
 model setup validation on another computer before it is described as portable.

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.3 — 2026-12-23
+
+- Default fitting acceleration to GPU and keep CPU-only as the alternative.
+- Check GPU availability before conversion and offer a clear CPU-only switch when the CUDA environment is unavailable.
+- Document optional CUDA and CuPy requirements for Windows and source installations.
+- Add an explicit CUDA-enabled local Windows build mode with a separate dependency-notice inventory.
+- Keep GPU failure dialogs free of download links and provide setup steps in the README.
+- Apply the gear artwork directly to the Tk window icon as well as the Windows executable.
+- Detect matching user-installed CuPy CUDA components from Python 3.12 without bundling NVIDIA runtimes in the standard Windows package.
+
 ## 1.0.2 — 2026-12-22
 
 - Fix ROM preflight handling of resolution choices in the desktop interface.

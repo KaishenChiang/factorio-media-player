@@ -68,6 +68,36 @@ class DesktopRuntimeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             runtime.worker_command(request, {'python':'absent-interpreter.exe'})
 
+    def test_frozen_worker_can_add_external_cupy_package_and_cuda_dll_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / 'site-packages'
+            (root / 'cupy').mkdir(parents=True)
+            (root / 'cupy' / '__init__.py').write_text('', encoding='utf-8')
+            cuda_bin = root / 'nvidia' / 'cu13' / 'bin' / 'x86_64'
+            cuda_bin.mkdir(parents=True)
+            original_path = os.environ.get('PATH', '')
+            original_cuda_path = os.environ.get('CUDA_PATH')
+            original_sys_path = list(sys.path)
+            handles = list(runtime._CUDA_DLL_HANDLES)
+            try:
+                with patch.object(sys, 'frozen', True, create=True):
+                    active = runtime.configure_external_cuda_runtime([root])
+                self.assertIn(str(root.resolve()), active)
+                self.assertIn(str(cuda_bin.resolve()), active)
+                self.assertIn(str(root.resolve()), sys.path)
+                self.assertTrue(os.environ['PATH'].startswith(str(cuda_bin.resolve())))
+                self.assertEqual(os.environ['CUDA_PATH'], str((root/'nvidia'/'cu13').resolve()))
+            finally:
+                os.environ['PATH'] = original_path
+                if original_cuda_path is None:os.environ.pop('CUDA_PATH',None)
+                else:os.environ['CUDA_PATH']=original_cuda_path
+                sys.path[:] = original_sys_path
+                for handle in runtime._CUDA_DLL_HANDLES[len(handles):]:
+                    try:handle.close()
+                    except (AttributeError, OSError):pass
+                runtime._CUDA_DLL_HANDLES[:] = handles
+
+
 
 if __name__ == '__main__':
     unittest.main()
