@@ -6,15 +6,13 @@ Convert local video or audio into playable Factorio blueprints. Audio is reconst
 
 ## In-game Playback Demo
 
-85-second in-game recording, including the playback controls and original game audio.
-
 https://github.com/user-attachments/assets/45cdc880-6947-43ce-badd-40c516371145
 
 ## Download and use
 
-**For direct use, download the [Windows package](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.3/factorio-media-player-1.0.3-windows.zip)**, extract the full folder, and double-click `factorio-media-player.exe`.
+**For direct use, download the [Windows package](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.4/factorio-media-player-1.0.4-windows.zip)**, extract the full folder, and double-click `factorio-media-player.exe`.
 
-The v1.0.3 Windows package supports CPU fitting and includes CuPy auto-detection for the optional GPU path. A local candidate passed a CUDA kernel check and short audio conversion.
+The Windows package supports CPU fitting and includes CuPy auto-detection for optional GPU acceleration. Switching to CPU only after a GPU environment error returns to the main window. Click **Generate blueprint** when ready to start.
 
 ### Optional GPU acceleration
 

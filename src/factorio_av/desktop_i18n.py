@@ -30,7 +30,7 @@ STRINGS = {
     'cuda': ('GPU加速', 'GPU acceleration'),
     'cpu': ('仅CPU', 'CPU only'),
     'gpu_unavailable_title': ('GPU加速不可用', 'GPU acceleration unavailable'),
-    'gpu_unavailable_body': ('当前GPU加速环境不可用。\n{reason}\n\nGPU加速仅支持兼容的NVIDIA显卡和驱动。当前程序环境缺少可用的CuPy/CUDA组件，或版本不匹配。可以查看README中的可选GPU环境说明，或切换为仅CPU继续转换。', 'GPU acceleration is unavailable in the current environment.\n{reason}\n\nGPU acceleration only supports compatible NVIDIA GPUs and drivers. The current app environment is missing usable CuPy/CUDA components or has incompatible versions. See the optional GPU setup notes in the README, or switch to CPU only and continue.'),
+    'gpu_unavailable_body': ('当前GPU加速环境不可用。\n{reason}\n\nGPU加速仅支持兼容的NVIDIA显卡和驱动。当前程序环境缺少可用的CuPy/CUDA组件，或版本不匹配。可以查看README中的可选GPU环境说明，或切换为仅CPU。切换后将返回主界面，请再次点击“生成蓝图”开始转换。', 'GPU acceleration is unavailable in the current environment.\n{reason}\n\nGPU acceleration only supports compatible NVIDIA GPUs and drivers. The current app environment is missing usable CuPy/CUDA components or has incompatible versions. See the optional GPU setup notes in the README, or switch to CPU only. Switching returns to the main window. Click Generate blueprint when ready to start.'),
     'switch_to_cpu': ('切换为仅CPU', 'Switch to CPU only'),
     'audio_hint': ('高质量拟合耗时较长。GPU加速仅支持NVIDIA CUDA。', 'High-quality fitting takes longer. GPU acceleration requires NVIDIA CUDA.'),
     'generate': ('生成蓝图', 'Generate blueprint'),

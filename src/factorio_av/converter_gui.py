@@ -437,7 +437,12 @@ class ConverterApp:
 
     def cancel_pending_conversion(self):
         self.pending_conversion=None;self.active_conversion_request=None
+        self.pending_time_estimate=None;self.progress_value=0
         self.set_status('idle');self.started_at=None;self.progress.configure(value=0);self.render_time()
+
+    def handle_unavailable_device(self,detail):
+        if self.device_unavailable_dialog(detail):self.device.set('cpu')
+        self.cancel_pending_conversion()
 
     def device_unavailable_dialog(self,detail):
         window=tk.Toplevel(self.root);window.title(self.t('gpu_unavailable_title'));window.transient(self.root);window.grab_set()
@@ -526,12 +531,7 @@ class ConverterApp:
             elif action=='device_preflight':
                 report=event.get('report') or {}
                 if not report.get('available'):
-                    if self.device_unavailable_dialog(report.get('reason','')):
-                        self.device.set('cpu')
-                        if self.pending_conversion:self.pending_conversion['audio_device']='cpu'
-                        self.active_conversion_request=self.pending_conversion
-                        self.launch_resource_preflight()
-                    else:self.cancel_pending_conversion()
+                    self.handle_unavailable_device(report.get('reason',''))
                 else:self.launch_resource_preflight()
                 return
             elif action=='environment':return
@@ -559,12 +559,7 @@ class ConverterApp:
                 self.active_conversion_request=None
         elif kind=='error':
             if event.get('error_code')=='audio_device_unavailable' and self.active_conversion_request:
-                request=self.active_conversion_request
-                if self.device_unavailable_dialog(event.get('detail',text)):
-                    request=dict(request,audio_device='cpu')
-                    self.device.set('cpu');self.active_conversion_request=request
-                    self.launch_job(request)
-                else:self.cancel_pending_conversion()
+                self.handle_unavailable_device(event.get('detail',text))
                 return
             self.set_status('error_hint')
             if self.environment_report is None or not (self.environment_report.get('separator')or{}).get('available'):self.fix_button.grid()

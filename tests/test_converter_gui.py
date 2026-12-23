@@ -211,7 +211,7 @@ class ConverterGuiSettingsTests(unittest.TestCase):
         self.assertEqual(tuple(AUDIO_DEVICE_NAMES),('cuda','cpu'))
         self.assertEqual(AUDIO_QUALITY_NAMES['fast'],'快速拟合')
 
-    def test_unavailable_gpu_offer_switching_to_cpu_before_media_preflight(self):
+    def test_unavailable_gpu_switches_to_cpu_and_waits_for_generate_button(self):
         root,app=self.make_app()
         app.pending_conversion=dict(action='convert',input_file='movie.mp4',content='av',
             resolution='160x90',color='rgb555',audio_device='cuda')
@@ -224,8 +224,47 @@ class ConverterGuiSettingsTests(unittest.TestCase):
         dialog.assert_called_once()
         self.assertIn('CuPy runtime missing',dialog.call_args.args[0])
         self.assertEqual(app.device.get(),'cpu')
-        self.assertEqual(app.pending_conversion['audio_device'],'cpu')
-        self.assertEqual(launch.call_args.args[0]['action'],'preflight')
+        launch.assert_not_called()
+        self.assertIsNone(app.pending_conversion)
+        self.assertIsNone(app.active_conversion_request)
+        self.assertIsNone(app.pending_time_estimate)
+        self.assertFalse(app.busy)
+        self.assertEqual(app.status_key,'idle')
+        self.assertEqual(str(app.generate['state']),'normal')
+        with tempfile.TemporaryDirectory() as temporary:
+            source=Path(temporary)/'movie.mp4';source.write_bytes(b'test')
+            app.source.set(str(source))
+            with patch.object(app,'launch_job') as launch:
+                app.generate.invoke()
+            self.assertEqual(launch.call_args.args[0]['action'],'device_preflight')
+            self.assertEqual(launch.call_args.args[0]['audio_device'],'cpu')
+            self.assertEqual(app.pending_conversion['audio_device'],'cpu')
+
+    def test_runtime_gpu_error_switches_to_cpu_without_restarting(self):
+        root,app=self.make_app()
+        app.active_conversion_request=dict(action='convert',input_file='movie.mp4',audio_device='cuda')
+        app.job_action='convert';app.pending_time_estimate=7200;app.set_busy(True)
+        with patch.object(app,'device_unavailable_dialog',return_value=True),patch.object(app,'launch_job') as launch:
+            app.handle_event(dict(kind='error',error_code='audio_device_unavailable',detail='CUDA unavailable'))
+        launch.assert_not_called()
+        self.assertEqual(app.device.get(),'cpu')
+        self.assertIsNone(app.pending_conversion)
+        self.assertIsNone(app.active_conversion_request)
+        self.assertIsNone(app.pending_time_estimate)
+        self.assertFalse(app.busy)
+        self.assertEqual(app.status_key,'idle')
+        self.assertEqual(str(app.generate['state']),'normal')
+
+    def test_declining_runtime_gpu_fallback_keeps_gpu_selected_and_clears_request(self):
+        root,app=self.make_app()
+        app.active_conversion_request=dict(action='convert',input_file='movie.mp4',audio_device='cuda')
+        app.job_action='convert';app.set_busy(True)
+        with patch.object(app,'device_unavailable_dialog',return_value=False),patch.object(app,'launch_job') as launch:
+            app.handle_event(dict(kind='error',error_code='audio_device_unavailable',detail='CUDA unavailable'))
+        launch.assert_not_called()
+        self.assertEqual(app.device.get(),'cuda')
+        self.assertIsNone(app.active_conversion_request)
+        self.assertFalse(app.busy)
 
     def test_declining_gpu_fallback_does_not_start_conversion(self):
         root,app=self.make_app()

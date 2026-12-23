@@ -8,13 +8,11 @@
 
 ## 《花鳥風月》演示片段
 
-1 分 25 秒游戏内实录，保留开头的操作展示和游戏原声。
-
 https://github.com/user-attachments/assets/45cdc880-6947-43ce-badd-40c516371145
 
 ## 下载与使用
 
-**直接使用请下载[Windows程序包](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.3/factorio-media-player-1.0.3-windows.zip)**，解压完整文件夹后双击 `factorio-media-player.exe`。
+**直接使用请下载[Windows程序包](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.4/factorio-media-player-1.0.4-windows.zip)**，解压完整文件夹后双击 `factorio-media-player.exe`。
 
 1. 选择不超过300秒的本地视频或音频文件。
 

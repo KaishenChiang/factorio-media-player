@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.4 — 2026-12-23
+
+- Return to the main window after switching from unavailable GPU acceleration to CPU only. Conversion starts only after Generate blueprint is clicked again.
+- Apply the same behavior to both GPU preflight failures and GPU errors during conversion startup.
+- Add regression coverage for switching, cancellation, and restarting from the Generate blueprint button.
+- Include an 85-second in-game playback demo in both READMEs and use an English heading on the English page.
+
 ## 1.0.3 — 2026-12-23
 
 - Default fitting acceleration to GPU and keep CPU-only as the alternative.
