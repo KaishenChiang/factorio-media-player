@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Convert local video or audio into playable Factorio blueprints. Audio is reconstructed by waveform fitting against native Factorio instrument samples.
+A video and audio converter for Factorio that generates playable circuit-network blueprints. Watch videos on lamp displays, with audio reconstructed by waveform fitting against native Factorio instrument samples.
 
 Supports **Factorio 2.1.25 + Space Age DLC**.
 
@@ -15,13 +15,13 @@ https://github.com/user-attachments/assets/44147f71-6938-4f96-bcc1-34ce876dfedc
 **For direct use, download the [Windows package](https://github.com/KaishenChiang/factorio-media-player/releases/download/v1.0.4/factorio-media-player-1.0.4-windows.zip)**, extract the full folder, and double-click `factorio-media-player.exe`.
 
 1. Choose a local video or audio file up to 300 seconds long.
-2. Select output content, resolution, color depth, audio fitting quality, and fitting acceleration.
+2. Select output content, resolution, color depth, audio fitting quality, and fitting acceleration. Select **CPU only** if GPU acceleration is not configured.
 3. Click **Generate blueprint**. The blueprint TXT is saved beside the input file by default.
 4. Import the complete TXT into Factorio, build and power it, then turn on the playback switch.
 5. For the clearest presentation, keep only **Master volume** and **Alert sounds** enabled in the game's audio settings, turn off the other sound categories, then press `Ctrl+Shift+F4` to hide the game interface.
 
 > [!WARNING]
-> High-quality audio fitting can take a long time and may take hours. The app shows an estimate before it starts.
+> High-quality audio fitting can take hours. Time estimates are approximate and updated during conversion.
 >
 > Copying or importing a blueprint TXT larger than 100 MB may stutter.
 
@@ -54,7 +54,7 @@ The package includes the application runtime, core dependencies, Tk/Tcl, and FFm
 | Audio fitting quality | High-quality fitting, fast fitting | Trades fitting time against audio accuracy |
 | Fitting acceleration | GPU acceleration, CPU only | GPU acceleration requires NVIDIA CUDA. The CPU still participates. |
 
-Video processing is fixed at 30 FPS. The video ROM first quantizes colors to the selected RGB depth, packs two frames into each constant combinator, and stores color differences between adjacent frames. The blueprint string is then compressed, greatly reducing video data size. Higher resolution, higher color depth, longer media, and complex footage still increase blueprint size and import memory.
+Video processing is fixed at 30 FPS. The video ROM quantizes colors to the selected RGB depth, stores differences between adjacent frames, and packs pairs of consecutive pixel values or deltas into 32-bit signal values. The blueprint string is then compressed. Higher resolution, higher color depth, longer media, and complex footage still increase blueprint size and import memory.
 
 Fast fitting finishes sooner, with a higher risk of audible noise or transient error.
 
@@ -62,4 +62,4 @@ GPU acceleration requires an NVIDIA GPU and compatible driver. It uses CUDA and 
 
 ## More information and license
 
-See [Usage](docs/USAGE.md), the [MIT License](LICENSE), and [third-party notices](THIRD_PARTY_NOTICES.md).
+See [Usage (Chinese)](docs/USAGE.md), the [MIT License](LICENSE), and [third-party notices](THIRD_PARTY_NOTICES.md).
